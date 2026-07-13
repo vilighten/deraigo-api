@@ -1,0 +1,1258 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==================================================================
+// ENUMS
+// ==================================================================
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  BANNED
+  DELETED
+}
+
+enum AccountProvider {
+  LOCAL
+  GOOGLE
+  FACEBOOK
+  APPLE
+}
+
+enum LoginMethod {
+  PASSWORD
+  GOOGLE
+  FACEBOOK
+  APPLE
+  OTP
+  REFRESH_TOKEN
+}
+
+enum LoginSurface {
+  CLIENT
+  ADMIN
+  MOBILE_APP
+}
+
+enum DeviceType {
+  DESKTOP
+  MOBILE
+  TABLET
+  UNKNOWN
+}
+
+enum AddressType {
+  HOME
+  WORK
+  OFFICE
+  BILLING
+  SHIPPING
+  OTHER
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNSPECIFIED
+}
+
+enum OtpPurpose {
+  REGISTRATION
+  LOGIN_2FA
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+  CHANGE_EMAIL
+  ENABLE_2FA
+}
+
+enum OtpStatus {
+  PENDING
+  VERIFIED
+  EXPIRED
+  FAILED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  PASSWORD_CHANGE
+  ROLE_CHANGE
+  PERMISSION_CHANGE
+  RESTORE
+  OTHER
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+  IN_APP
+}
+
+enum NotificationType {
+  ORDER_UPDATE
+  WALLET_CREDIT
+  WALLET_DEBIT
+  SYSTEM_ALERT
+  PROMOTION
+  REFERRAL
+}
+
+enum MembershipStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  PENDING
+}
+
+enum FileUploadStatus {
+  UPLOADING
+  COMPLETED
+  FAILED
+}
+
+enum CheckoutType {
+  GUEST
+  MEMBER
+}
+
+enum PaymentMethod {
+  COD
+  STRIPE
+  JAZZCASH
+  EASYPAISA
+  CARD
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  INITIATED
+}
+
+enum ShippingStatus {
+  PROCESSING
+  PACKED
+  SHIPPED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderTimelineStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  PACKED
+  SHIPPED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum CouponType {
+  PERCENTAGE
+  FIXED
+}
+
+enum CategoryStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  OUT_OF_STOCK
+  ARCHIVED
+}
+
+enum NewsletterStatus {
+  SUBSCRIBED
+  UNSUBSCRIBED
+}
+
+enum BannerPosition {
+  HOME
+  SHOP
+  CATEGORY
+}
+
+enum WalletTransactionType {
+  CREDIT
+  DEBIT
+}
+
+enum WalletTransactionSource {
+  REFERRAL_BONUS
+  REFERRAL_COMMISSION
+  ORDER_REFUND
+  WITHDRAWAL
+  ADMIN_ADJUSTMENT
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+// ==================================================================
+// IDENTITY & ACCESS (RBAC) — powers both Client login and Insider Portal
+// ==================================================================
+
+model User {
+  id       String  @id @default(uuid())
+  username String? @unique
+  email    String  @unique
+  phone    String? @unique
+  password String
+
+  firstName String
+  lastName  String
+  avatarUrl String?
+
+  provider   AccountProvider @default(LOCAL)
+  providerId String?
+
+  status UserStatus @default(PENDING_VERIFICATION)
+
+  isEmailVerified     Boolean   @default(false)
+  emailVerifiedAt     DateTime?
+  twoFactorEnabled    Boolean   @default(false)
+  failedLoginAttempts Int       @default(0)
+  lastFailedLoginAt   DateTime?
+  lockUntil           DateTime?
+  passwordChangedAt   DateTime?
+  tokenVersion        Int       @default(0)
+  lastActiveAt        DateTime  @default(now())
+
+  referralCode String? @unique
+  referredById String?
+  referredBy   User?   @relation("UserReferral", fields: [referredById], references: [id])
+  referrals    User[]  @relation("UserReferral")
+
+  createdById   String?
+  updatedById   String?
+  deletedAt     DateTime?
+  deletedBy     String?
+  deletedByUser User?     @relation("UserDeletedBy", fields: [deletedBy], references: [id])
+  usersDeleted  User[]    @relation("UserDeletedBy")
+
+  // -------- RBAC (Insider Portal access control) --------
+  userRoles UserRole[]
+
+  // -------- Profile / Location --------
+  profile   Profile?
+  addresses Address[]
+
+  // -------- Security / Sessions --------
+  sessions           Session[]
+  refreshTokens      RefreshToken[]
+  loginHistories     LoginHistory[]
+  emailVerifications EmailVerification[]
+  otpLogs            OtpLog[]
+  auditLogsAsActor   AuditLog[]          @relation("AuditActor")
+  activityLogs       ActivityLog[]
+
+  // -------- Commerce (Deraigo Ecommerce) --------
+  bag         Bag?
+  orders      Order[]
+  reviews     Review[]
+  wishlist    Wishlist[]
+  wallet      Wallet?
+  withdrawals WithdrawalRequest[]
+  blogs       Blog[]
+
+  // -------- Membership --------
+  userMemberships UserMembership[]
+
+  // -------- Notifications / Preferences --------
+  notifications          Notification[]          @relation("NotificationReceiver")
+  notificationPreference NotificationPreference?
+  userPreference         UserPreference?
+
+  // -------- Media --------
+  fileUploads FileUpload[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([provider, providerId])
+  @@index([email, isEmailVerified])
+  @@index([deletedAt])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model Role {
+  id          String    @id @default(uuid())
+  name        String    @unique // e.g. "super_admin", "admin", "member", "support"
+  description String?
+  isSystem    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  name        String   @unique // e.g. "product:delete", "order:refund"
+  description String?
+  module      String // e.g. "products", "orders", "wallet"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  rolePermissions RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String   @id @default(uuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+// ==================================================================
+// PROFILE & LOCATION
+// ==================================================================
+
+model Profile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  bio         String?
+  gender      Gender?   @default(UNSPECIFIED)
+  dob         DateTime?
+  cnic        String?   @unique
+  socialLinks Json?
+  timezone    String?   @default("UTC")
+  language    String?   @default("en")
+
+  countryId String?
+  stateId   String?
+  cityId    String?
+  country   Country? @relation(fields: [countryId], references: [id])
+  state     State?   @relation(fields: [stateId], references: [id])
+  city      City?    @relation(fields: [cityId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("profiles")
+}
+
+model Address {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  label      String?
+  type       AddressType @default(HOME)
+  fullName   String
+  phone      String
+  line1      String
+  line2      String?
+  latitude   Float?
+  longitude  Float?
+  postalCode String?
+  isDefault  Boolean     @default(false)
+
+  countryId String?
+  stateId   String?
+  cityId    String?
+  country   Country? @relation(fields: [countryId], references: [id])
+  state     State?   @relation(fields: [stateId], references: [id])
+  city      City?    @relation(fields: [cityId], references: [id])
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([userId, isDefault])
+  @@map("addresses")
+}
+
+model Country {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  isoCode   String   @unique
+  phoneCode String?
+  createdAt DateTime @default(now())
+
+  states    State[]
+  cities    City[]
+  profiles  Profile[]
+  addresses Address[]
+
+  @@map("countries")
+}
+
+model State {
+  id        String   @id @default(uuid())
+  name      String
+  countryId String
+  country   Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  cities    City[]
+  profiles  Profile[]
+  addresses Address[]
+
+  @@unique([name, countryId])
+  @@map("states")
+}
+
+model City {
+  id        String   @id @default(uuid())
+  name      String
+  stateId   String
+  state     State    @relation(fields: [stateId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  profiles  Profile[]
+  addresses Address[]
+  country   Country?  @relation(fields: [countryId], references: [id])
+  countryId String?
+
+  @@unique([name, stateId])
+  @@map("cities")
+}
+
+// ==================================================================
+// SESSIONS & SECURITY
+// ==================================================================
+
+model Session {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  refreshTokenHash String
+
+  loginSurface LoginSurface @default(CLIENT)
+  loginMethod  LoginMethod  @default(PASSWORD)
+
+  deviceId       String?
+  deviceName     String?
+  deviceType     DeviceType?
+  browser        String?
+  browserVersion String?
+  os             String?
+  platform       String?
+  userAgent      String?
+
+  ipAddress String?
+  country   String?
+  city      String?
+
+  rememberMe     Boolean  @default(false)
+  lastActivityAt DateTime @default(now())
+  expiresAt      DateTime
+
+  revoked       Boolean   @default(false)
+  revokedAt     DateTime?
+  revokedReason String?
+  logoutAt      DateTime?
+  loggedOutBy   String?
+
+  loginHistories LoginHistory[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, revoked])
+  @@index([userId, deviceId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  sessionId String?
+  expiresAt DateTime
+  revoked   Boolean   @default(false)
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model LoginHistory {
+  id String @id @default(uuid())
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  identifier String
+
+  sessionId String?
+  session   Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  method  LoginMethod  @default(PASSWORD)
+  surface LoginSurface @default(CLIENT)
+
+  success       Boolean
+  failureReason String?
+
+  deviceType String?
+  browser    String?
+  os         String?
+  ipAddress  String?
+  country    String?
+  city       String?
+
+  loginAt  DateTime  @default(now())
+  logoutAt DateTime?
+
+  @@index([userId, loginAt(sort: Desc)])
+  @@index([identifier, loginAt(sort: Desc)])
+  @@map("login_histories")
+}
+
+model AuditLog {
+  id        String      @id @default(uuid())
+  actorId   String?
+  actor     User?       @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action    AuditAction
+  entity    String
+  entityId  String?
+  before    Json?
+  after     Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime    @default(now())
+
+  @@index([entity, entityId])
+  @@index([actorId])
+  @@map("audit_logs")
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity  String
+  metadata  Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("activity_logs")
+}
+
+// ==================================================================
+// OTP / EMAIL VERIFICATION
+// ==================================================================
+
+model EmailVerification {
+  id         String    @id @default(uuid())
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email      String
+  token      String    @unique
+  verified   Boolean   @default(false)
+  verifiedAt DateTime?
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+
+  @@index([email])
+  @@map("email_verifications")
+}
+
+model OtpLog {
+  id         String     @id @default(uuid())
+  userId     String?
+  user       User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  identifier String
+  purpose    OtpPurpose
+  status     OtpStatus  @default(PENDING)
+  attempts   Int        @default(0)
+  ipAddress  String?
+  expiresAt  DateTime
+  verifiedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([identifier, purpose])
+  @@map("otp_logs")
+}
+
+// ==================================================================
+// CATEGORY / PRODUCT / VARIANT
+// ==================================================================
+
+model Category {
+  id   String @id @default(uuid())
+  name String
+  slug String @unique
+
+  image       String?
+  description String?
+
+  parentCategoryId String?
+  parentCategory   Category?  @relation("CategoryTree", fields: [parentCategoryId], references: [id])
+  subCategories    Category[] @relation("CategoryTree")
+
+  featured Boolean        @default(false)
+  status   CategoryStatus @default(ACTIVE)
+
+  products Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, parentCategoryId, featured])
+  @@index([slug, status])
+  @@map("categories")
+}
+
+model Product {
+  id   String  @id @default(uuid())
+  name String
+  slug String  @unique
+  sku  String? @unique
+
+  shortDescription String?
+  description      String?
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id])
+
+  brand  String?
+  tags   String[]
+  gender String?
+
+  price        Float
+  comparePrice Float?
+  costPrice    Float?
+
+  stock             Int @default(0)
+  lowStockThreshold Int @default(5)
+  sold              Int @default(0)
+
+  rating       Float @default(0)
+  reviewsCount Int   @default(0)
+
+  thumbnail String?
+  images    String[]
+
+  seoTitle       String?
+  seoDescription String?
+
+  status   ProductStatus @default(ACTIVE)
+  featured Boolean       @default(false)
+
+  variants   ProductVariant[]
+  reviews    Review[]
+  wishlists  Wishlist[]
+  bagItems   BagItem[]
+  orderItems OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, featured])
+  @@index([categoryId, status])
+  @@map("products")
+}
+
+model ProductVariant {
+  id        String  @id @default(uuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  size  String?
+  color String?
+  stock Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([productId])
+  @@map("product_variants")
+}
+
+// ==================================================================
+// REVIEW / WISHLIST
+// ==================================================================
+
+model Review {
+  id String @id @default(uuid())
+
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  rating   Int
+  comment  String?
+  approved Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, productId])
+  @@index([productId, approved, createdAt(sort: Desc)])
+  @@map("reviews")
+}
+
+model Wishlist {
+  id String @id @default(uuid())
+
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@map("wishlists")
+}
+
+// ==================================================================
+// BAG (CART)
+// ==================================================================
+
+model Bag {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  items      BagItem[]
+  subtotal   Float     @default(0)
+  totalItems Int       @default(0)
+
+  couponCode     String?
+  couponDiscount Float   @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("bags")
+}
+
+model BagItem {
+  id    String @id @default(uuid())
+  bagId String
+  bag   Bag    @relation(fields: [bagId], references: [id], onDelete: Cascade)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  name  String
+  image String?
+  sku   String?
+
+  quantity Int     @default(1)
+  size     String?
+  color    String?
+
+  price    Float
+  subtotal Float @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([bagId])
+  @@map("bag_items")
+}
+
+// ==================================================================
+// ORDER
+// ==================================================================
+
+model Order {
+  id          String @id @default(uuid())
+  orderNumber String @unique
+
+  checkoutType CheckoutType
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id])
+
+  customerFirstName  String
+  customerLastName   String?
+  customerEmail      String?
+  customerPhone      String
+  whatsappNumber     String?
+  customerAddress    String
+  customerCity       String?
+  customerPostalCode String?
+  customerCountry    String  @default("Pakistan")
+  customerNotes      String?
+
+  items OrderItem[]
+
+  subtotal Float
+  tax      Float @default(0)
+  shipping Float @default(0)
+  discount Float @default(0)
+  total    Float
+
+  paymentMethod        PaymentMethod @default(COD)
+  paymentStatus        PaymentStatus @default(PENDING)
+  paymentTransactionId String?
+  paidAt               DateTime?
+
+  shippingStatus    ShippingStatus @default(PROCESSING)
+  trackingNumber    String?
+  courier           String?
+  estimatedDelivery DateTime?
+  shippedAt         DateTime?
+  deliveredAt       DateTime?
+
+  couponCode     String?
+  couponDiscount Float   @default(0)
+
+  timeline OrderTimeline[]
+
+  confirmationToken        String?
+  confirmationTokenExpires DateTime?
+
+  notes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([paymentStatus])
+  @@index([shippingStatus])
+  @@map("orders")
+}
+
+model OrderItem {
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  name  String
+  image String?
+  sku   String?
+  size  String?
+  color String?
+
+  quantity Int
+  price    Float
+  subtotal Float?
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model OrderTimeline {
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  status OrderTimelineStatus
+  note   String?
+
+  updatedById String?
+
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+  @@map("order_timelines")
+}
+
+// ==================================================================
+// COUPON
+// ==================================================================
+
+model Coupon {
+  id   String     @id @default(uuid())
+  code String     @unique
+  type CouponType
+
+  value          Float
+  minOrderAmount Float  @default(0)
+  maxDiscount    Float?
+
+  usageLimit Int @default(1)
+  usedCount  Int @default(0)
+
+  isActive  Boolean   @default(true)
+  startDate DateTime?
+  endDate   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([code, isActive])
+  @@index([startDate, endDate])
+  @@map("coupons")
+}
+
+// ==================================================================
+// MEMBERSHIP
+// ==================================================================
+
+model MembershipPlan {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  description  String?
+  price        Float
+  durationDays Int
+  features     Json?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  userMemberships UserMembership[]
+
+  @@map("membership_plans")
+}
+
+model UserMembership {
+  id     String         @id @default(uuid())
+  userId String
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId String
+  plan   MembershipPlan @relation(fields: [planId], references: [id])
+
+  memberId String @unique
+
+  status       MembershipStatus @default(PENDING)
+  rewardPoints Int              @default(0)
+
+  startDate      DateTime
+  endDate        DateTime
+  lastActivityAt DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([rewardPoints(sort: Desc)])
+  @@map("user_memberships")
+}
+
+// ==================================================================
+// WALLET / TRANSACTIONS / WITHDRAWALS (referral & payout system)
+// ==================================================================
+
+model Wallet {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  balance Float @default(0)
+
+  transactions WalletTransaction[]
+  withdrawals  WithdrawalRequest[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id       String @id @default(uuid())
+  walletId String
+  wallet   Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  type   WalletTransactionType
+  source WalletTransactionSource
+  amount Float
+  note   String?
+
+  createdAt DateTime @default(now())
+
+  @@index([walletId, createdAt(sort: Desc)])
+  @@map("wallet_transactions")
+}
+
+model WithdrawalRequest {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  walletId String
+  wallet   Wallet @relation(fields: [walletId], references: [id])
+
+  amount Float
+  fee    Float            @default(0)
+  status WithdrawalStatus @default(PENDING)
+
+  accountTitle  String?
+  accountNumber String?
+  bankName      String?
+
+  processedAt    DateTime?
+  rejectedReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, status])
+  @@map("withdrawal_requests")
+}
+
+// ==================================================================
+// NOTIFICATIONS & PREFERENCES
+// ==================================================================
+
+model Notification {
+  id String @id @default(uuid())
+
+  title   String
+  message String
+  type    NotificationType
+  channel NotificationChannel @default(IN_APP)
+
+  receiverId String?
+  receiver   User?   @relation("NotificationReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  isRead Boolean   @default(false)
+  readAt DateTime?
+
+  redirectUrl String?
+  metadata    Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([receiverId, isRead, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailEnabled Boolean  @default(true)
+  smsEnabled   Boolean  @default(false)
+  pushEnabled  Boolean  @default(true)
+  inAppEnabled Boolean  @default(true)
+  updatedAt    DateTime @updatedAt
+
+  @@map("notification_preferences")
+}
+
+model UserPreference {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  theme     String?  @default("system")
+  currency  String?  @default("PKR")
+  language  String?  @default("en")
+  metadata  Json?
+  updatedAt DateTime @updatedAt
+
+  @@map("user_preferences")
+}
+
+// ==================================================================
+// MEDIA / FILE STORAGE
+// ==================================================================
+
+model Media {
+  id           String   @id @default(uuid())
+  publicId     String   @unique
+  url          String
+  secureUrl    String
+  format       String?
+  resourceType String?
+  width        Int?
+  height       Int?
+  bytes        Int?
+  folder       String?
+  createdAt    DateTime @default(now())
+
+  fileUploads FileUpload[]
+
+  @@map("media")
+}
+
+model FileUpload {
+  id       String           @id @default(uuid())
+  userId   String
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaId  String?
+  media    Media?           @relation(fields: [mediaId], references: [id])
+  fileName String
+  mimeType String?
+  size     Int?
+  status   FileUploadStatus @default(UPLOADING)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("file_uploads")
+}
+
+// ==================================================================
+// NEWSLETTER / BANNER / BLOG / SETTINGS
+// ==================================================================
+
+model Newsletter {
+  id               String           @id @default(uuid())
+  email            String           @unique
+  status           NewsletterStatus @default(SUBSCRIBED)
+  unsubscribeToken String           @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt(sort: Desc)])
+  @@map("newsletters")
+}
+
+model Banner {
+  id       String  @id @default(uuid())
+  title    String
+  subtitle String?
+
+  image String
+  link  String?
+
+  position BannerPosition @default(HOME)
+  isActive Boolean        @default(true)
+
+  startDate DateTime?
+  endDate   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([position, isActive])
+  @@index([startDate, endDate])
+  @@map("banners")
+}
+
+model Blog {
+  id String @id @default(uuid())
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id])
+
+  title      String
+  slug       String  @unique
+  excerpt    String?
+  content    String
+  coverImage String
+
+  category String
+  tags     String[]
+
+  views       Int       @default(0)
+  isPublished Boolean   @default(false)
+  publishedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isPublished, category, createdAt(sort: Desc)])
+  @@index([isPublished, tags, createdAt(sort: Desc)])
+  @@map("blogs")
+}
+
+model Setting {
+  id String @id @default(uuid())
+
+  storeName        String  @default("Deraigo")
+  storeDescription String?
+  logo             String?
+  favicon          String?
+  primaryColor     String  @default("#000000")
+  secondaryColor   String  @default("#ffffff")
+  websiteUrl       String?
+
+  supportEmail    String?
+  supportPhone    String?
+  supportWhatsapp String?
+  address         String?
+
+  currency              String @default("PKR")
+  taxPercentage         Float  @default(0)
+  shippingCharges       Float  @default(0)
+  freeShippingThreshold Float  @default(5000)
+  codCharges            Float  @default(0)
+
+  referralEnabled              Boolean @default(true)
+  referralBonus                Float   @default(500)
+  referralCommissionPercentage Float   @default(0)
+
+  membershipEnabled             Boolean @default(true)
+  defaultMembershipDurationDays Int     @default(30)
+
+  withdrawalsEnabled      Boolean @default(true)
+  minimumWithdrawalAmount Float   @default(1000)
+  withdrawalFeePercentage Float   @default(0)
+
+  leaderboardEnabled       Boolean @default(true)
+  leaderboardRewardEnabled Boolean @default(false)
+
+  registrationEnabled Boolean @default(true)
+  maintenanceMode     Boolean @default(false)
+  maintenanceMessage  String  @default("System undergoing scheduled upgrades. Please try again shortly.")
+
+  facebookLink  String?
+  instagramLink String?
+  twitterLink   String?
+  youtubeLink   String?
+  linkedinLink  String?
+  tiktokLink    String?
+
+  metaTitle       String?
+  metaDescription String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}

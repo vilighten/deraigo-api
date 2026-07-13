@@ -1,0 +1,11 @@
+export const OTP_PURPOSE = {
+  EMAIL_VERIFICATION: 'EMAIL_VERIFICATION',
+  REGISTRATION: 'REGISTRATION',
+  LOGIN_2FA: 'LOGIN_2FA',
+  PASSWORD_RESET: 'PASSWORD_RESET',
+  ENABLE_2FA: 'ENABLE_2FA',
+} as const;
+
+export type OtpPurposeType = (typeof OTP_PURPOSE)[keyof typeof OTP_PURPOSE];
+
+export const DEFAULT_ROLE_NAME = 'MEMBER';

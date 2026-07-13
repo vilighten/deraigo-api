@@ -1,0 +1,21 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsNotEmpty, IsString } from 'class-validator';
+
+export class LoginDto {
+  @ApiProperty({
+    example: 'jane_doe',
+    description: 'Email or username',
+  })
+  @IsString()
+  @IsNotEmpty()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.toLowerCase().trim() : value,
+  )
+  identifier!: string;
+
+  @ApiProperty({ example: 'Str0ng!Passw0rd' })
+  @IsString()
+  @IsNotEmpty()
+  password!: string;
+}
