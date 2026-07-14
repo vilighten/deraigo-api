@@ -1,10 +1,14 @@
 import { UAParser } from 'ua-parser-js';
 import { Request } from 'express';
+import { DeviceType } from '../../generated/prisma/client';
 
 export interface ParsedDeviceInfo {
   deviceName: string | null;
+  deviceType: DeviceType | null;
   operatingSystem: string | null;
   browser: string | null;
+  browserVersion: string | null;
+  platform: string | null;
   userAgent: string | null;
   ipAddress: string | null;
 }
@@ -33,12 +37,15 @@ export function extractDeviceInfo(request: Request): ParsedDeviceInfo {
       deviceParts.length > 0
         ? deviceParts.join(' ')
         : (result.device.type ?? 'Unknown Device'),
+    deviceType: DeviceType.DESKTOP,
     operatingSystem: result.os.name
       ? `${result.os.name} ${result.os.version ?? ''}`.trim()
       : null,
     browser: result.browser.name
       ? `${result.browser.name} ${result.browser.version ?? ''}`.trim()
       : null,
+    browserVersion: result.browser.version ?? null,
+    platform: result.cpu.architecture ?? null,
     userAgent,
     ipAddress,
   };

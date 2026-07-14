@@ -1,7 +1,40 @@
 import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../../database/prisma/prisma.service';
-import { OtpPurpose, OtpStatus, User } from '../../../generated/prisma/client';
+import {
+  OtpPurpose,
+  OtpStatus,
+  User,
+  LoginMethod,
+  LoginSurface,
+} from '../../../generated/prisma/client';
+
+import { ParsedDeviceInfo } from '../../../common/utils/device.util';
+
+export interface UserWithAccess extends User {
+  userRoles: Array<{
+    role: {
+      name: string;
+      rolePermissions: Array<{ permission: { name: string } }>;
+    };
+  }>;
+}
+
+export function flattenUserAccess(user: UserWithAccess): {
+  roles: string[];
+  permissions: string[];
+} {
+  const roles = user.userRoles.map((ur) => ur.role.name);
+  const permissionsSet = new Set<string>();
+
+  for (const ur of user.userRoles) {
+    for (const rp of ur.role.rolePermissions) {
+      permissionsSet.add(rp.permission.name);
+    }
+  }
+
+  return { roles, permissions: Array.from(permissionsSet) };
+}
 
 @Injectable()
 export class AuthRepository {
@@ -35,6 +68,21 @@ export class AuthRepository {
     return this.prisma.user.findFirst({ where: { id, deletedAt: null } });
   }
 
+  async findByIdWithRoles(id: string): Promise<UserWithAccess | null> {
+    return this.prisma.user.findFirst({
+      where: { id, deletedAt: null },
+      include: {
+        userRoles: {
+          include: {
+            role: {
+              include: { rolePermissions: { include: { permission: true } } },
+            },
+          },
+        },
+      },
+    });
+  }
+
   async isEmailTaken(email: string): Promise<boolean> {
     const count = await this.prisma.user.count({
       where: { email: email.toLowerCase() },
@@ -47,6 +95,13 @@ export class AuthRepository {
       where: { username: username.toLowerCase() },
     });
     return count > 0;
+  }
+
+  async updateUser(
+    userId: string,
+    data: Partial<{ password: string; twoFactorEnabled: boolean }>,
+  ): Promise<void> {
+    await this.prisma.user.update({ where: { id: userId }, data });
   }
 
   // ---------- Registration ----------
@@ -69,7 +124,7 @@ export class AuthRepository {
           firstName: data.firstName,
           lastName: data.lastName,
           password: data.passwordHash,
-          isEmailVerified: true, // OTP already verified before this step
+          isEmailVerified: true,
           emailVerifiedAt: new Date(),
         },
       });
@@ -102,7 +157,7 @@ export class AuthRepository {
   }): Promise<void> {
     await this.prisma.otpLog.create({
       data: {
-        userId: params.userId,
+        userId: params.userId ?? undefined,
         identifier: params.identifier,
         purpose: params.purpose,
         expiresAt: params.expiresAt,
@@ -114,10 +169,21 @@ export class AuthRepository {
   async markOtpVerified(
     identifier: string,
     purpose: OtpPurpose,
+    status: OtpStatus,
   ): Promise<void> {
-    await this.prisma.otpLog.updateMany({
-      where: { identifier, purpose, status: OtpStatus.PENDING },
-      data: { status: OtpStatus.VERIFIED, verifiedAt: new Date() },
+    const latest = await this.prisma.otpLog.findFirst({
+      where: { identifier, purpose },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!latest) return;
+
+    await this.prisma.otpLog.update({
+      where: { id: latest.id },
+      data: {
+        status,
+        verifiedAt: status === OtpStatus.VERIFIED ? new Date() : undefined,
+      },
     });
   }
 
@@ -144,29 +210,39 @@ export class AuthRepository {
   async createSession(params: {
     userId: string;
     refreshTokenHash: string;
-    deviceName?: string;
-    browser?: string;
-    os?: string;
-    ipAddress?: string;
-    userAgent?: string;
+    device: ParsedDeviceInfo;
     expiresAt: Date;
+    loginSurface?: LoginSurface;
+    loginMethod?: LoginMethod;
   }) {
     return this.prisma.session.create({
       data: {
         userId: params.userId,
         refreshTokenHash: params.refreshTokenHash,
-        deviceName: params.deviceName,
-        browser: params.browser,
-        os: params.os,
-        ipAddress: params.ipAddress,
-        userAgent: params.userAgent,
+        deviceName: params.device.deviceName,
+        deviceType: params.device.deviceType,
+        browser: params.device.browser,
+        browserVersion: params.device.browserVersion,
+        os: params.device.operatingSystem,
+        platform: params.device.platform,
+        userAgent: params.device.userAgent,
+        ipAddress: params.device.ipAddress,
         expiresAt: params.expiresAt,
+        loginSurface: params.loginSurface ?? LoginSurface.CLIENT,
+        loginMethod: params.loginMethod ?? LoginMethod.PASSWORD,
       },
     });
   }
 
-  async findSessionById(id: string) {
-    return this.prisma.session.findFirst({ where: { id, revoked: false } });
+  async findSessionById(sessionId: string) {
+    return this.prisma.session.findFirst({ where: { id: sessionId } });
+  }
+
+  async findActiveSessionsForUser(userId: string) {
+    return this.prisma.session.findMany({
+      where: { userId, revoked: false },
+      orderBy: { lastActivityAt: 'desc' },
+    });
   }
 
   async revokeSession(id: string, reason?: string): Promise<void> {
@@ -183,10 +259,47 @@ export class AuthRepository {
     });
   }
 
-  async findActiveSessionsForUser(userId: string) {
-    return this.prisma.session.findMany({
+  // ---------- Refresh token ----------
+
+  async createRefreshToken(params: {
+    userId: string;
+    tokenHash: string;
+    sessionId: string;
+    expiresAt: Date;
+  }) {
+    return this.prisma.refreshToken.create({
+      data: {
+        userId: params.userId,
+        tokenHash: params.tokenHash,
+        sessionId: params.sessionId,
+        expiresAt: params.expiresAt,
+      },
+    });
+  }
+
+  async revokeRefreshToken(id: string): Promise<void> {
+    await this.prisma.refreshToken.update({
+      where: { id },
+      data: { revoked: true, revokedAt: new Date() },
+    });
+  }
+
+  async revokeAllRefreshTokensForUser(userId: string): Promise<void> {
+    await this.prisma.refreshToken.updateMany({
       where: { userId, revoked: false },
-      orderBy: { lastActivityAt: 'desc' },
+      data: { revoked: true, revokedAt: new Date() },
+    });
+  }
+
+  async findActiveRefreshTokenBySession(sessionId: string) {
+    return this.prisma.refreshToken.findFirst({
+      where: {
+        sessionId,
+        revoked: false,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
     });
   }
 
@@ -198,20 +311,23 @@ export class AuthRepository {
     sessionId?: string;
     success: boolean;
     failureReason?: string;
-    ipAddress?: string;
-    browser?: string;
-    os?: string;
+    device: ParsedDeviceInfo;
+    method?: LoginMethod;
+    surface?: LoginSurface;
   }): Promise<void> {
     await this.prisma.loginHistory.create({
       data: {
-        userId: params.userId,
+        userId: params.userId ?? undefined,
         identifier: params.identifier,
         sessionId: params.sessionId,
         success: params.success,
         failureReason: params.failureReason,
-        ipAddress: params.ipAddress,
-        browser: params.browser,
-        os: params.os,
+        deviceType: params.device.deviceType,
+        browser: params.device.browser,
+        os: params.device.operatingSystem,
+        ipAddress: params.device.ipAddress,
+        method: params.method ?? LoginMethod.PASSWORD,
+        surface: params.surface ?? LoginSurface.CLIENT,
       },
     });
   }

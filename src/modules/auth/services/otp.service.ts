@@ -22,6 +22,10 @@ export class OtpService {
       this.configService.get<number>('otp.resendCooldown') || 30;
   }
 
+  public get getTtlSeconds(): number {
+    return this.ttlSeconds;
+  }
+
   /**
    * Generates and stores a new OTP for the given purpose+identifier pair.
    * Enforces a resend cooldown so users can't spam-request OTPs.
