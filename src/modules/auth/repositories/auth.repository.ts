@@ -166,7 +166,7 @@ export class AuthRepository {
     });
   }
 
-  async markOtpVerified(
+  async markLatestOtpLog(
     identifier: string,
     purpose: OtpPurpose,
     status: OtpStatus,

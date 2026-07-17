@@ -2,50 +2,53 @@ import {
   Body,
   Controller,
   Get,
-  HttpCode,
-  HttpStatus,
   Param,
   Post,
   Query,
   Req,
   Res,
+  UnauthorizedException,
 } from '@nestjs/common';
-import type { Request, Response } from 'express';
 
-import {
-  ApiBearerAuth,
-  ApiCookieAuth,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
+
+import type { Request, Response } from 'express';
+import { ConfigService } from '@nestjs/config';
 
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUserPayload } from '../../common/interfaces/api-response.interface';
+
+import {
+  setAuthCookies,
+  clearAuthCookies,
+} from '../../common/utils/cookie.util';
+
 import { extractDeviceInfo } from '../../common/utils/device.util';
 
 import { AuthService } from './auth.service';
 
-import { AUTH_COOKIE_NAMES } from './constants/auth.constants';
-import { TokenPair } from './interfaces/token-payload.interface';
-
 import { RegisterInitiateDto } from './dto/register-initiate.dto';
 import { VerifyRegistrationOtpDto } from './dto/verify-registration-otp.dto';
 import { CompleteRegistrationDto } from './dto/complete-registration.dto';
-import { ResendOtpDto } from './dto/resend-otp.dto';
 import { CheckUsernameDto } from './dto/check-username.dto';
+import { ResendOtpDto } from './dto/resend-otp.dto';
 
 import { LoginDto } from './dto/login.dto';
 import { LoginVerifyOtpDto } from './dto/login-verify-otp.dto';
+import { LogoutDto } from './dto/logout.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
-import { LogoutDto } from './dto/logout.dto';
+import {
+  ConfirmEnableTwoFactorDto,
+  DisableTwoFactorDto,
+} from './dto/two-factor.dto';
+
 @ApiTags('Auth')
-@Controller('auth')
+@Controller({ path: 'auth', version: '1' })
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
@@ -103,48 +106,53 @@ export class AuthController {
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('login')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Login with email/username + password. May require 2FA OTP.',
-  })
+  @ApiOperation({ summary: 'Login with email/username + password' })
   async login(
     @Body() dto: LoginDto,
-    @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    const device = extractDeviceInfo(request);
-    const result = await this.authService.login(dto, device);
+    const result = await this.authService.login(dto, extractDeviceInfo(req));
 
     if (!result.requiresTwoFactor && result.tokens) {
-      this.setAuthCookies(response, result.tokens);
+      setAuthCookies(res, this.configService, {
+        accessToken: result.tokens.accessToken,
+        refreshToken: result.tokens.refreshToken,
+        refreshTokenExpiresIn: result.tokens.refreshTokenExpiresIn,
+      });
     }
 
+    // Never send raw tokens to the client - cookies already carry them.
     return {
-      message: result.requiresTwoFactor
-        ? 'Two-factor verification code sent to your email'
-        : 'Login successful',
-      data: result,
+      requiresTwoFactor: result.requiresTwoFactor,
+      loginToken: result.loginChallengeToken,
+      user: result.user,
     };
   }
 
   @Public()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('login/verify-otp')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Complete login by verifying the 2FA OTP' })
+  @ApiOperation({ summary: 'Verify 2FA OTP to complete login' })
   async verifyLoginOtp(
     @Body() dto: LoginVerifyOtpDto,
-    @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    const device = extractDeviceInfo(request);
-    const result = await this.authService.verifyLoginOtp(dto, device);
+    const result = await this.authService.verifyLoginOtp(
+      dto,
+      extractDeviceInfo(req),
+    );
 
     if (result.tokens) {
-      this.setAuthCookies(response, result.tokens);
+      setAuthCookies(res, this.configService, {
+        accessToken: result.tokens.accessToken,
+        refreshToken: result.tokens.refreshToken,
+        refreshTokenExpiresIn: result.tokens.refreshTokenExpiresIn,
+      });
     }
 
-    return { message: 'Login successful', data: result };
+    return { requiresTwoFactor: false, user: result.user };
   }
 
   // ==========================================================
@@ -153,45 +161,48 @@ export class AuthController {
 
   @Public()
   @Post('refresh')
-  @HttpCode(HttpStatus.OK)
-  @ApiCookieAuth('refresh_token')
   @ApiOperation({
-    summary: 'Rotate access/refresh tokens using the current refresh token',
+    summary: 'Refresh access token using the refresh token cookie',
   })
   async refresh(
-    @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    const rawRefreshToken =
-      request.cookies?.[AUTH_COOKIE_NAMES.REFRESH_TOKEN] ??
-      (request.body as { refreshToken?: string })?.refreshToken;
+    const refreshCookieName =
+      this.configService.get<string>('cookie.refreshCookieName') ??
+      'refresh_token';
+    const rawRefreshToken = req.cookies?.[refreshCookieName] as
+      string | undefined;
 
-    const device = extractDeviceInfo(request);
+    if (!rawRefreshToken) {
+      throw new UnauthorizedException('No refresh token provided');
+    }
+
     const tokens = await this.authService.refreshTokens(rawRefreshToken);
-    this.setAuthCookies(response, tokens);
 
-    return { message: 'Token refreshed successfully', data: tokens };
+    setAuthCookies(res, this.configService, {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      refreshTokenExpiresIn: tokens.refreshTokenExpiresIn,
+    });
+
+    return { message: 'Token refreshed successfully' };
   }
 
   // ==========================================================
   // Logout
   // ==========================================================
 
-  @Post('logout')
-  @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('access-token')
-  @ApiOperation({ summary: 'Logout the current device, or all devices' })
+  @Post('logout')
+  @ApiOperation({ summary: 'Logout current session or all devices' })
   async logout(
     @CurrentUser() user: AuthenticatedUserPayload,
     @Body() dto: LogoutDto,
-    @Res({ passthrough: true }) response: Response,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    await this.authService.logout(
-      user.sub,
-      user.sessionId,
-      dto.allDevices ?? false,
-    );
-    this.clearAuthCookies(response);
+    await this.authService.logout(user.sub, user.sessionId, !!dto.allDevices);
+    clearAuthCookies(res, this.configService);
     return { message: 'Logged out successfully' };
   }
 
@@ -204,12 +215,9 @@ export class AuthController {
   // Profile
   // ==========================================================
 
-  @Get('me')
   @ApiBearerAuth('access-token')
-  @ApiOperation({
-    summary:
-      'Get the currently authenticated user, profile, roles and permissions',
-  })
+  @Get('me')
+  @ApiOperation({ summary: 'Get current authenticated user' })
   getMe(@CurrentUser('sub') userId: string) {
     return this.authService.getMe(userId);
   }
@@ -221,7 +229,6 @@ export class AuthController {
   @Public()
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @Post('forgot-password')
-  @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request a password reset OTP' })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
@@ -230,16 +237,14 @@ export class AuthController {
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('reset-password')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reset password using the emailed OTP' })
+  @ApiOperation({ summary: 'Reset password using OTP' })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
   }
 
-  @Post('change-password')
-  @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('access-token')
-  @ApiOperation({ summary: 'Change password while authenticated' })
+  @Post('change-password')
+  @ApiOperation({ summary: 'Change password while logged in' })
   changePassword(
     @CurrentUser('sub') userId: string,
     @Body() dto: ChangePasswordDto,
@@ -251,51 +256,45 @@ export class AuthController {
   // TWO-FACTOR AUTHENTICATION
   // ==================================================================
 
-  // @Post('2fa/enable/initiate')
-  // @HttpCode(HttpStatus.OK)
-  // @ApiBearerAuth('access-token')
-  // @ApiOperation({ summary: 'Start enabling 2FA - sends a confirmation OTP' })
-  // initiateEnableTwoFactor(@CurrentUser('sub') userId: string) {
-  //   return this.authService.initiateEnableTwoFactor(userId);
-  // }
+  @ApiBearerAuth('access-token')
+  @Post('2fa/enable/initiate')
+  @ApiOperation({ summary: 'Start enabling 2FA - sends an OTP to confirm' })
+  initiateEnableTwoFactor(@CurrentUser('sub') userId: string) {
+    return this.authService.initiateEnableTwoFactor(userId);
+  }
 
-  // @Post('2fa/enable/verify')
-  // @HttpCode(HttpStatus.OK)
-  // @ApiBearerAuth('access-token')
-  // @ApiOperation({ summary: 'Confirm enabling 2FA with the emailed OTP' })
-  // confirmEnableTwoFactor(
-  //   @CurrentUser('sub') userId: string,
-  //   @Body() dto: VerifyTwoFactorSetupDto,
-  // ) {
-  //   return this.authService.confirmEnableTwoFactor(userId, dto.otp);
-  // }
+  @ApiBearerAuth('access-token')
+  @Post('2fa/enable/confirm')
+  @ApiOperation({ summary: 'Confirm enabling 2FA with the OTP' })
+  confirmEnableTwoFactor(
+    @CurrentUser('sub') userId: string,
+    @Body() dto: ConfirmEnableTwoFactorDto,
+  ) {
+    return this.authService.confirmEnableTwoFactor(userId, dto.otp);
+  }
 
-  // @Post('2fa/disable')
-  // @HttpCode(HttpStatus.OK)
-  // @ApiBearerAuth('access-token')
-  // @ApiOperation({ summary: 'Disable 2FA (requires current password)' })
-  // disableTwoFactor(
-  //   @CurrentUser('sub') userId: string,
-  //   @Body() dto: DisableTwoFactorDto,
-  // ) {
-  //   return this.authService.disableTwoFactor(userId, dto.password);
-  // }
+  @ApiBearerAuth('access-token')
+  @Post('2fa/disable')
+  @ApiOperation({ summary: 'Disable 2FA (requires current password)' })
+  disableTwoFactor(
+    @CurrentUser('sub') userId: string,
+    @Body() dto: DisableTwoFactorDto,
+  ) {
+    return this.authService.disableTwoFactor(userId, dto);
+  }
 
   // ==========================================================
   // Sessions
   // ==========================================================
 
-  @Get('sessions')
   @ApiBearerAuth('access-token')
-  @ApiOperation({
-    summary: 'List active sessions/devices for the current user',
-  })
+  @Get('sessions')
+  @ApiOperation({ summary: "List the current user's active sessions" })
   listSessions(@CurrentUser('sub') userId: string) {
     return this.authService.listSessions(userId);
   }
 
   @Post('sessions/:sessionId/revoke')
-  @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Revoke a specific session by id' })
   revokeSession(
@@ -305,44 +304,10 @@ export class AuthController {
     return this.authService.revokeSessionById(userId, sessionId);
   }
 
-  @Get('login-history')
   @ApiBearerAuth('access-token')
-  @ApiOperation({ summary: 'List recent login history for the current user' })
+  @Get('login-history')
+  @ApiOperation({ summary: "List the current user's login history" })
   listLoginHistory(@CurrentUser('sub') userId: string) {
     return this.authService.listLoginHistory(userId);
-  }
-
-  // ==================================================================
-  // COOKIE HELPERS
-  // ==================================================================
-
-  private setAuthCookies(response: Response, tokens: TokenPair): void {
-    const isProduction = this.configService.get<boolean>('app.isProduction');
-
-    // Note: cookies are not additionally "signed" (cookie-parser signing) because
-    // the JWT payload itself is already cryptographically signed and verified by
-    // JwtStrategy/TokenService; double-signing would only add complexity here.
-    response.cookie(AUTH_COOKIE_NAMES.ACCESS_TOKEN, tokens.accessToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: 'strict',
-      maxAge: 15 * 60 * 1000,
-      path: '/',
-    });
-
-    response.cookie(AUTH_COOKIE_NAMES.REFRESH_TOKEN, tokens.refreshToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: `/${this.configService.get<string>('app.apiPrefix')}/v1/auth`,
-    });
-  }
-
-  private clearAuthCookies(response: Response): void {
-    response.clearCookie(AUTH_COOKIE_NAMES.ACCESS_TOKEN, { path: '/' });
-    response.clearCookie(AUTH_COOKIE_NAMES.REFRESH_TOKEN, {
-      path: `/${this.configService.get<string>('app.apiPrefix')}/v1/auth`,
-    });
   }
 }

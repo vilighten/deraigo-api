@@ -36,7 +36,10 @@ export async function hashToken(token: string): Promise<string> {
   });
 }
 
-export async function verifyToken(hash: string, token: string): Promise<boolean> {
+export async function verifyToken(
+  hash: string,
+  token: string,
+): Promise<boolean> {
   try {
     return await argon2.verify(hash, token);
   } catch {

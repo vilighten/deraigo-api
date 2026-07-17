@@ -14,7 +14,6 @@ import {
 } from '../../generated/prisma/client';
 
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { RedisService } from '../../redis/redis.service';
 import { MailService } from '../../mail/mail.service';
 
 import {
@@ -39,15 +38,19 @@ import {
 
 import { OtpService } from './services/otp.service';
 import { TokenService } from './services/token.service';
+
 import { RegisterInitiateDto } from './dto/register-initiate.dto';
 import { VerifyRegistrationOtpDto } from './dto/verify-registration-otp.dto';
 import { CompleteRegistrationDto } from './dto/complete-registration.dto';
+
 import { LoginDto } from './dto/login.dto';
 import { LoginVerifyOtpDto } from './dto/login-verify-otp.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ResendOtpDto } from './dto/resend-otp.dto';
+import { DisableTwoFactorDto } from './dto/two-factor.dto';
+
 import { TokenPair } from './interfaces/token-payload.interface';
 import { LoginResult } from './interfaces/login-result.interface';
 
@@ -56,7 +59,6 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
-    private readonly redisService: RedisService,
     private readonly authRepository: AuthRepository,
     private readonly tokenService: TokenService,
     private readonly otpService: OtpService,
@@ -109,7 +111,7 @@ export class AuthService {
       dto.otp,
     );
 
-    await this.authRepository.markOtpVerified(
+    await this.authRepository.markLatestOtpLog(
       dto.email,
       OtpPurpose.REGISTRATION,
       OtpStatus.VERIFIED,
@@ -230,26 +232,24 @@ export class AuthService {
 
     this.assertAccountIsUsable(user.status, user.deletedAt !== null);
 
+    if (user.lockUntil && user.lockUntil > new Date()) {
+      throw new ForbiddenException(AUTH_ERROR_MESSAGES.LOCKED_ACCOUNT);
+    }
+
     if (!user.isEmailVerified) {
       throw new ForbiddenException(AUTH_ERROR_MESSAGES.EMAIL_NOT_VERIFIED);
     }
 
-    if (user.lockUntil && user.lockUntil > new Date()) {
-      throw new ForbiddenException(AUTH_ERROR_MESSAGES.LOCKED_ACCOUNT);
+    if (user.status === UserStatus.PENDING_VERIFICATION) {
+      throw new ForbiddenException(AUTH_ERROR_MESSAGES.ACCOUNT_INACTIVE);
     }
 
     if (user.deletedAt || user.status === UserStatus.DELETED) {
       throw new ForbiddenException(AUTH_ERROR_MESSAGES.ACCOUNT_DELETED);
     }
+
     if (user.status === UserStatus.SUSPENDED) {
       throw new ForbiddenException(AUTH_ERROR_MESSAGES.ACCOUNT_SUSPENDED);
-    }
-    if (user.status === UserStatus.PENDING_VERIFICATION) {
-      throw new ForbiddenException(AUTH_ERROR_MESSAGES.ACCOUNT_INACTIVE);
-    }
-
-    if (!user.isEmailVerified) {
-      throw new ForbiddenException(AUTH_ERROR_MESSAGES.EMAIL_NOT_VERIFIED);
     }
 
     const passwordValid = await verifyPassword(user.password, dto.password);
@@ -279,14 +279,12 @@ export class AuthService {
         expiresAt: new Date(Date.now() + this.otpService.getTtlSeconds * 1000),
       });
 
-      await this.mailService
-        .sendOtp(
-          user.email,
-          otp,
-          OTP_PURPOSE_LABELS.LOGIN_2FA,
-          this.otpService.getTtlSeconds,
-        )
-        .catch(() => undefined);
+      await this.mailService.sendOtp(
+        user.email,
+        otp,
+        OTP_PURPOSE_LABELS.LOGIN_2FA,
+        this.otpService.getTtlSeconds,
+      );
 
       const loginChallengeToken =
         await this.tokenService.generateLoginChallengeToken(user.id);
@@ -324,6 +322,11 @@ export class AuthService {
     }
 
     await this.otpService.verifyOtp(OTP_PURPOSE.LOGIN_2FA, user.email, dto.otp);
+    await this.authRepository.markLatestOtpLog(
+      user.email,
+      OtpPurpose.LOGIN_2FA,
+      OtpStatus.VERIFIED,
+    );
 
     const tokens = await this.completeLogin(user.id, device);
 
@@ -345,6 +348,7 @@ export class AuthService {
     if (isDeleted || status === UserStatus.DELETED) {
       throw new ForbiddenException(AUTH_ERROR_MESSAGES.ACCOUNT_DELETED);
     }
+
     if (status === UserStatus.SUSPENDED) {
       throw new ForbiddenException(AUTH_ERROR_MESSAGES.ACCOUNT_SUSPENDED);
     }
@@ -421,7 +425,6 @@ export class AuthService {
   // ==================================================================
   // REFRESH TOKEN ROTATION
   // ==================================================================
-
   async refreshTokens(rawRefreshToken: string): Promise<TokenPair> {
     const payload = await this.tokenService.verifyRefreshToken(rawRefreshToken);
 
@@ -514,7 +517,6 @@ export class AuthService {
   // ==================================================================
   // LOGOUT
   // ==================================================================
-
   async logout(
     userId: string,
     sessionId: string | undefined,
@@ -539,7 +541,6 @@ export class AuthService {
   // ==================================================================
   // GET ME
   // ==================================================================
-
   async getMe(userId: string) {
     const userWithRoles = await this.authRepository.findByIdWithRoles(userId);
     if (!userWithRoles) throw new NotFoundException('User not found');
@@ -562,7 +563,6 @@ export class AuthService {
   // ==================================================================
   // FORGOT / RESET / CHANGE PASSWORD
   // ==================================================================
-
   async forgotPassword(dto: ForgotPasswordDto): Promise<{ message: string }> {
     const user = await this.authRepository.findByEmail(dto.email);
 
@@ -577,6 +577,14 @@ export class AuthService {
       OTP_PURPOSE.PASSWORD_RESET,
       dto.email,
     );
+
+    await this.authRepository.createOtpLog({
+      userId: user.id,
+      identifier: dto.email,
+      purpose: OtpPurpose.PASSWORD_RESET,
+      expiresAt: new Date(Date.now() + this.otpService.getTtlSeconds * 1000),
+    });
+
     await this.mailService.sendPasswordResetOtp(
       dto.email,
       otp,
@@ -599,6 +607,12 @@ export class AuthService {
       dto.otp,
     );
 
+    await this.authRepository.markLatestOtpLog(
+      dto.email,
+      OtpPurpose.PASSWORD_RESET,
+      OtpStatus.VERIFIED,
+    );
+
     const passwordHash = await hashPassword(dto.newPassword);
 
     await this.prisma.executeInTransaction(async (tx) => {
@@ -606,10 +620,12 @@ export class AuthService {
         where: { id: user.id },
         data: { password: passwordHash },
       });
+
       await tx.session.updateMany({
         where: { userId: user.id, revoked: false },
         data: { revoked: true, revokedAt: new Date() },
       });
+
       await tx.refreshToken.updateMany({
         where: { userId: user.id, revoked: false },
         data: { revoked: true, revokedAt: new Date() },
@@ -645,9 +661,85 @@ export class AuthService {
   }
 
   // ==================================================================
+  // TWO-FACTOR AUTHENTICATION
+  // ==================================================================
+  async initiateEnableTwoFactor(userId: string): Promise<{ message: string }> {
+    const user = await this.authRepository.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+    if (user.twoFactorEnabled) {
+      throw new BadRequestException(
+        AUTH_ERROR_MESSAGES.TWO_FACTOR_ALREADY_ENABLED,
+      );
+    }
+
+    const otp = await this.otpService.issueOtp(
+      OTP_PURPOSE.ENABLE_2FA,
+      user.email,
+    );
+
+    await this.authRepository.createOtpLog({
+      userId: user.id,
+      identifier: user.email,
+      purpose: OtpPurpose.ENABLE_2FA,
+      expiresAt: new Date(Date.now() + this.otpService.getTtlSeconds * 1000),
+    });
+
+    await this.mailService.sendOtp(
+      user.email,
+      otp,
+      OTP_PURPOSE_LABELS.ENABLE_2FA,
+      this.otpService.getTtlSeconds,
+    );
+
+    return {
+      message:
+        'Verification code sent to confirm enabling two-factor authentication',
+    };
+  }
+
+  async confirmEnableTwoFactor(
+    userId: string,
+    otp: string,
+  ): Promise<{ message: string }> {
+    const user = await this.authRepository.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    await this.otpService.verifyOtp(OTP_PURPOSE.ENABLE_2FA, user.email, otp);
+    await this.authRepository.markLatestOtpLog(
+      user.email,
+      OtpPurpose.ENABLE_2FA,
+      OtpStatus.VERIFIED,
+    );
+    await this.authRepository.updateUser(userId, { twoFactorEnabled: true });
+
+    return { message: 'Two-factor authentication enabled successfully' };
+  }
+
+  async disableTwoFactor(
+    userId: string,
+    dto: DisableTwoFactorDto,
+  ): Promise<{ message: string }> {
+    const user = await this.authRepository.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+    if (!user.twoFactorEnabled) {
+      throw new BadRequestException(AUTH_ERROR_MESSAGES.TWO_FACTOR_NOT_ENABLED);
+    }
+
+    const valid = await verifyPassword(user.password, dto.password);
+    if (!valid) {
+      throw new BadRequestException(
+        AUTH_ERROR_MESSAGES.INVALID_CURRENT_PASSWORD,
+      );
+    }
+
+    await this.authRepository.updateUser(userId, { twoFactorEnabled: false });
+
+    return { message: 'Two-factor authentication disabled successfully' };
+  }
+
+  // ==================================================================
   // SESSIONS & LOGIN HISTORY
   // ==================================================================
-
   async listSessions(userId: string) {
     return this.authRepository.findActiveSessionsForUser(userId);
   }

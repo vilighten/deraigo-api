@@ -5,14 +5,10 @@ import { Resend } from 'resend';
 import { otpEmailTemplate } from './templates/otp.template';
 import { welcomeEmailTemplate } from './templates/welcome.template';
 import { passwordResetEmailTemplate } from './templates/password-reset.template';
-import {
-  emailVerifiedTemplate,
-  loginAlertTemplate,
-} from './templates/notifications.template';
-import {
-  orderConfirmationTemplate,
-  orderStatusUpdateTemplate,
-} from './templates/order.template';
+import { emailVerifiedTemplate } from './templates/email-verified.template';
+import { loginAlertTemplate } from './templates/login-alert.template';
+import { orderConfirmationTemplate } from './templates/order-confirmation.template';
+import { orderStatusUpdateTemplate } from './templates/order-status-update.template';
 
 export type EmailFromType = 'auth' | 'support' | 'orders';
 
