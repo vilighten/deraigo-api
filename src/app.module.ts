@@ -23,6 +23,11 @@ import { RedisModule } from './redis/redis.module';
 import { MailModule } from './mail/mail.module';
 import { StorageModule } from './storage/storage.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
+import { ProfileModule } from './modules/profile/profile.module';
+import { AddressModule } from './modules/address/address.module';
+import { SessionsModule } from './modules/sessions/sessions.module';
+import { LoginHistoryModule } from './modules/login-history/login-history.module';
 
 @Module({
   imports: [
@@ -50,6 +55,11 @@ import { AuthModule } from './modules/auth/auth.module';
     MailModule,
     StorageModule,
     AuthModule,
+    UsersModule,
+    ProfileModule,
+    AddressModule,
+    SessionsModule,
+    LoginHistoryModule,
   ],
   controllers: [AppController],
   providers: [
