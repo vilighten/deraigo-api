@@ -1234,6 +1234,8 @@ model Setting {
   minimumWithdrawalAmount Float   @default(1000)
   withdrawalFeePercentage Float   @default(0)
 
+  enabledPaymentMethods String[] @default(["COD"])
+
   leaderboardEnabled       Boolean @default(true)
   leaderboardRewardEnabled Boolean @default(false)
 

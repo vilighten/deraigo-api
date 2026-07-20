@@ -21,6 +21,7 @@ import { HealthModule } from './health/health.module';
 import { PrismaModule } from './database/prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { MailModule } from './mail/mail.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { StorageModule } from './storage/storage.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
@@ -28,6 +29,9 @@ import { ProfileModule } from './modules/profile/profile.module';
 import { AddressModule } from './modules/address/address.module';
 import { SessionsModule } from './modules/sessions/sessions.module';
 import { LoginHistoryModule } from './modules/login-history/login-history.module';
+import { RolesModule } from './modules/roles/roles.module';
+import { CatalogModule } from './modules/catalog/catalog.module';
+import { OrderModule } from './modules/orders/order.module';
 
 @Module({
   imports: [
@@ -53,6 +57,7 @@ import { LoginHistoryModule } from './modules/login-history/login-history.module
     PrismaModule,
     RedisModule,
     MailModule,
+    NotificationsModule,
     StorageModule,
     AuthModule,
     UsersModule,
@@ -60,6 +65,9 @@ import { LoginHistoryModule } from './modules/login-history/login-history.module
     AddressModule,
     SessionsModule,
     LoginHistoryModule,
+    RolesModule,
+    CatalogModule,
+    OrderModule,
   ],
   controllers: [AppController],
   providers: [
