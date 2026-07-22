@@ -80,4 +80,14 @@ export class OrderController {
   ) {
     return this.orderService.updatePaymentStatus(id, dto);
   }
+
+  @ApiBearerAuth('access-token')
+  @Get('me')
+  @ApiOperation({ summary: "List the current user's own orders" })
+  findMyOrders(
+    @CurrentUser('sub') userId: string,
+    @Query() query: QueryOrderDto,
+  ) {
+    return this.orderService.findAll({ ...query, userId });
+  }
 }

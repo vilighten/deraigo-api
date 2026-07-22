@@ -32,6 +32,13 @@ import { LoginHistoryModule } from './modules/login-history/login-history.module
 import { RolesModule } from './modules/roles/roles.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { OrderModule } from './modules/orders/order.module';
+import { WishlistModule } from './modules/wishlist/wishlist.module';
+import { CouponModule } from './modules/coupon/coupon.module';
+import { WalletModule } from './modules/wallet/wallet.module';
+import { MembershipModule } from './modules/membership/membership.module';
+import { MediaModule } from './modules/media/media.module';
+import { ContentModule } from './modules/content/content.module';
+import { SettingsModule } from './modules/settings/settings.module';
 
 @Module({
   imports: [
@@ -68,6 +75,13 @@ import { OrderModule } from './modules/orders/order.module';
     RolesModule,
     CatalogModule,
     OrderModule,
+    WishlistModule,
+    CouponModule,
+    WalletModule,
+    MembershipModule,
+    MediaModule,
+    ContentModule,
+    SettingsModule,
   ],
   controllers: [AppController],
   providers: [
