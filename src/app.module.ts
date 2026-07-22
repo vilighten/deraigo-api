@@ -32,7 +32,9 @@ import { LoginHistoryModule } from './modules/login-history/login-history.module
 import { RolesModule } from './modules/roles/roles.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { OrderModule } from './modules/orders/order.module';
+import { BagModule } from './modules/bag/bag.module';
 import { WishlistModule } from './modules/wishlist/wishlist.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
 import { CouponModule } from './modules/coupon/coupon.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { MembershipModule } from './modules/membership/membership.module';
@@ -75,7 +77,9 @@ import { SettingsModule } from './modules/settings/settings.module';
     RolesModule,
     CatalogModule,
     OrderModule,
+    BagModule,
     WishlistModule,
+    ReviewsModule,
     CouponModule,
     WalletModule,
     MembershipModule,
