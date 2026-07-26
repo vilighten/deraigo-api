@@ -62,12 +62,21 @@ export class UsersController {
     return this.usersService.update(id, dto);
   }
 
+  // @Patch(':id/status')
+  // @ApiOperation({
+  //   summary: 'Change user status (active/suspended/banned/etc.)',
+  // })
+  // updateStatus(@Param('id') id: string, @Body() dto: UpdateUserStatusDto) {
+  //   return this.usersService.updateStatus(id, dto);
+  // }
+
   @Patch(':id/status')
-  @ApiOperation({
-    summary: 'Change user status (active/suspended/banned/etc.)',
-  })
-  updateStatus(@Param('id') id: string, @Body() dto: UpdateUserStatusDto) {
-    return this.usersService.updateStatus(id, dto);
+  updateStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserStatusDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.usersService.updateStatus(id, dto, actorId);
   }
 
   @Get(':id/roles')

@@ -1,10 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ProfileRepository } from './repositories/profile.repository';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { AuditLogService } from '../audit-logs/audit-log.service'; // apna actual path
 
 @Injectable()
 export class ProfileService {
-  constructor(private readonly profileRepository: ProfileRepository) {}
+  constructor(
+    private readonly profileRepository: ProfileRepository,
+    private readonly auditLogService: AuditLogService,
+  ) {}
 
   async getMyProfile(userId: string) {
     const profile = await this.profileRepository.findByUserId(userId);
@@ -12,10 +16,17 @@ export class ProfileService {
     return profile;
   }
 
-  async updateMyProfile(userId: string, dto: UpdateProfileDto) {
+  async updateMyProfile(
+    userId: string,
+    dto: UpdateProfileDto,
+    actorId?: string,
+  ) {
+    const before = await this.profileRepository.findByUserId(userId);
+    if (!before) throw new NotFoundException('Profile not found');
+
     const { firstName, lastName, ...profileFields } = dto;
 
-    return this.profileRepository.updateForUser(userId, {
+    const updated = await this.profileRepository.updateForUser(userId, {
       firstName,
       lastName,
       profileData: {
@@ -31,9 +42,50 @@ export class ProfileService {
         cityId: profileFields.cityId,
       },
     });
+
+    await this.auditLogService.log({
+      actorId: actorId ?? userId,
+      action: 'UPDATE',
+      entity: 'Profile',
+      entityId: userId,
+      before: {
+        bio: before.bio,
+        gender: before.gender,
+        dob: before.dob,
+        cnic: before.cnic,
+        timezone: before.timezone,
+        language: before.language,
+      },
+      after: dto,
+    });
+
+    return updated;
+  }
+
+  async updateAvatar(userId: string, avatarUrl: string, actorId?: string) {
+    const before = await this.profileRepository.findByUserId(userId);
+    if (!before) throw new NotFoundException('Profile not found');
+
+    const updated = await this.profileRepository.updateAvatar(
+      userId,
+      avatarUrl,
+    );
+
+    await this.auditLogService.log({
+      actorId: actorId ?? userId,
+      action: 'UPDATE',
+      entity: 'Profile',
+      entityId: userId,
+      before: { avatarUrl: (before as any).avatarUrl },
+      after: { avatarUrl },
+    });
+
+    return updated;
   }
 
   async getProfileByUserId(userId: string) {
-    return this.profileRepository.findByUserId(userId);
+    const profile = await this.profileRepository.findByUserId(userId);
+    if (!profile) throw new NotFoundException('Profile not found');
+    return profile;
   }
 }

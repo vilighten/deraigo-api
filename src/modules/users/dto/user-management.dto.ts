@@ -20,13 +20,6 @@ import { Transform } from 'class-transformer';
 import { UserStatus } from '../../../generated/prisma/client';
 
 export class CreateUserDto {
-  @ApiProperty({ example: 'jane.doe@example.com' })
-  @IsEmail()
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.toLowerCase().trim() : value,
-  )
-  email!: string;
-
   @ApiProperty({ example: 'jane_doe' })
   @IsString()
   @MinLength(3)
@@ -39,11 +32,6 @@ export class CreateUserDto {
   )
   username!: string;
 
-  @ApiPropertyOptional({ example: '+923001234567' })
-  @IsOptional()
-  @IsPhoneNumber()
-  phone?: string;
-
   @ApiProperty({ example: 'Jane' })
   @IsString()
   @MaxLength(50)
@@ -53,6 +41,18 @@ export class CreateUserDto {
   @IsString()
   @MaxLength(50)
   lastName!: string;
+
+  @ApiProperty({ example: 'jane.doe@example.com' })
+  @IsEmail()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.toLowerCase().trim() : value,
+  )
+  email!: string;
+
+  @ApiPropertyOptional({ example: '+923001234567' })
+  @IsOptional()
+  @IsPhoneNumber()
+  phone?: string;
 
   @ApiProperty({ example: 'Str0ng!Passw0rd' })
   @IsString()

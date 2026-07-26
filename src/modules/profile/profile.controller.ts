@@ -3,10 +3,11 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ProfileService } from './profile.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UpdateAvatarDto } from './dto/update-avatar.dto';
 
 @ApiTags('Profile')
 @ApiBearerAuth('access-token')
-@Controller('profile')
+@Controller({ path: 'profile', version: '1' })
 export class ProfileController {
   constructor(private readonly profileService: ProfileService) {}
 
@@ -23,5 +24,14 @@ export class ProfileController {
     @Body() dto: UpdateProfileDto,
   ) {
     return this.profileService.updateMyProfile(userId, dto);
+  }
+
+  @Patch('me/avatar')
+  @ApiOperation({ summary: "Update the current user's avatar" })
+  updateAvatar(
+    @CurrentUser('sub') userId: string,
+    @Body() dto: UpdateAvatarDto,
+  ) {
+    return this.profileService.updateAvatar(userId, dto.avatarUrl);
   }
 }

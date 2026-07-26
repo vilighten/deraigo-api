@@ -19,6 +19,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import type { AuthenticatedUserPayload } from '../../common/interfaces/api-response.interface';
 
 import {
@@ -283,6 +284,13 @@ export class AuthController {
     return this.authService.disableTwoFactor(userId, dto);
   }
 
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Post('admin/:userId/2fa/disable')
+  adminDisableTwoFactor(@Param('userId') userId: string) {
+    return this.authService.adminDisableTwoFactor(userId);
+  }
+
   // ==========================================================
   // Sessions
   // ==========================================================
@@ -309,5 +317,22 @@ export class AuthController {
   @ApiOperation({ summary: "List the current user's login history" })
   listLoginHistory(@CurrentUser('sub') userId: string) {
     return this.authService.listLoginHistory(userId);
+  }
+  // ==================================================================
+  // OTP Logs + Email Verifications (Admin Read-Only)
+  // ==================================================================
+
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('admin/otp-logs')
+  listOtpLogs(@Query('userId') userId?: string, @Query('page') page?: string) {
+    return this.authService.listOtpLogs(userId, page ? parseInt(page, 10) : 1);
+  }
+
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('admin/email-verifications')
+  listEmailVerifications(@Query('userId') userId?: string) {
+    return this.authService.listEmailVerifications(userId);
   }
 }

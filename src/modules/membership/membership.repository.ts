@@ -114,4 +114,15 @@ export class MembershipRepository extends BaseRepository<
       data: { status: 'CANCELLED' },
     });
   }
+
+  async findLeaderboard(limit = 20) {
+    return this.prisma.userMembership.findMany({
+      where: { status: 'ACTIVE' },
+      orderBy: { rewardPoints: 'desc' },
+      take: limit,
+      include: {
+        user: { select: { firstName: true, lastName: true, avatarUrl: true } },
+      },
+    });
+  }
 }

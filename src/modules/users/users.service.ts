@@ -4,9 +4,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../../generated/prisma/client';
-import { PrismaService } from '../../database/prisma/prisma.service';
-import { PaginationParams } from '../../common/interfaces/pagination.interface';
 import { hashPassword } from '../../common/utils/hash.util';
 import { flattenRoles } from './interfaces/user-with-relations.interface';
 import { UsersRepository } from './repositories/user.repository';
@@ -17,10 +14,14 @@ import {
   UpdateUserDto,
   UpdateUserStatusDto,
 } from './dto/user-management.dto';
+import { AuditLogService } from '../audit-logs/audit-log.service';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly usersRepository: UsersRepository) {}
+  constructor(
+    private readonly usersRepository: UsersRepository,
+    private readonly auditLogService: AuditLogService,
+  ) {}
 
   async findAll(query: QueryUsersDto) {
     return this.usersRepository.findAllForAdmin(
@@ -46,7 +47,7 @@ export class UsersService {
     return flattenRoles(user);
   }
 
-  async create(dto: CreateUserDto, createdById?: string) {
+  async create(dto: CreateUserDto, actorId?: string) {
     const [emailTaken, usernameTaken] = await Promise.all([
       this.usersRepository.findByEmail(dto.email, true),
       this.usersRepository.findByUsername(dto.username, true),
@@ -57,7 +58,7 @@ export class UsersService {
 
     const passwordHash = await hashPassword(dto.password);
 
-    return this.usersRepository.createWithProfileAndRoles({
+    const user = await this.usersRepository.createWithProfileAndRoles({
       email: dto.email,
       username: dto.username,
       phone: dto.phone,
@@ -65,12 +66,22 @@ export class UsersService {
       lastName: dto.lastName,
       passwordHash,
       roleNames: dto.roleNames?.length ? dto.roleNames : ['MEMBER'],
-      createdById,
+      createdById: actorId,
     });
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'CREATE',
+      entity: 'User',
+      entityId: user.id,
+      after: { email: user.email, username: user.username },
+    });
+
+    return user;
   }
 
-  async update(id: string, dto: UpdateUserDto) {
-    await this.findById(id);
+  async update(id: string, dto: UpdateUserDto, actorId?: string) {
+    const before = await this.findById(id);
 
     if (dto.email) {
       const existing = await this.usersRepository.findByEmail(dto.email, true);
@@ -89,23 +100,58 @@ export class UsersService {
       }
     }
 
-    return this.usersRepository.update(id, {
+    const updated = await this.usersRepository.update(id, {
       email: dto.email?.toLowerCase(),
       username: dto.username?.toLowerCase(),
       phone: dto.phone,
       firstName: dto.firstName,
       lastName: dto.lastName,
     });
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'UPDATE',
+      entity: 'User',
+      entityId: id,
+      before: { email: before.email, username: before.username },
+      after: dto,
+    });
+
+    return updated;
   }
 
-  async updateStatus(id: string, dto: UpdateUserStatusDto) {
+  async updateAvatar(id: string, avatarUrl: string) {
     await this.findById(id);
-    return this.usersRepository.updateStatus(id, dto.status);
+    return this.usersRepository.update(id, { avatarUrl });
   }
 
-  async remove(id: string, deletedById?: string) {
+  async updateStatus(id: string, dto: UpdateUserStatusDto, actorId?: string) {
+    const before = await this.findById(id);
+    const updated = await this.usersRepository.updateStatus(id, dto.status);
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'UPDATE',
+      entity: 'User',
+      entityId: id,
+      before: { status: before.status },
+      after: { status: dto.status, reason: dto.reason },
+    });
+
+    return updated;
+  }
+
+  async remove(id: string, actorId?: string) {
     await this.findById(id);
-    await this.usersRepository.softDeleteUser(id, deletedById);
+    await this.usersRepository.softDeleteUser(id, actorId);
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'DELETE',
+      entity: 'User',
+      entityId: id,
+    });
+
     return { message: 'User deleted successfully' };
   }
 
@@ -114,7 +160,7 @@ export class UsersService {
     return { message: 'User restored successfully' };
   }
 
-  async assignRole(id: string, dto: AssignRoleDto) {
+  async assignRole(id: string, dto: AssignRoleDto, actorId?: string) {
     await this.findById(id);
 
     const role = await this.usersRepository.findRoleByName(dto.roleName);
@@ -122,6 +168,15 @@ export class UsersService {
       throw new BadRequestException(`Role "${dto.roleName}" does not exist`);
 
     await this.usersRepository.assignRole(id, role.id);
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'ROLE_CHANGE',
+      entity: 'User',
+      entityId: id,
+      after: { roleAssigned: dto.roleName },
+    });
+
     return { message: `Role "${dto.roleName}" assigned successfully` };
   }
 

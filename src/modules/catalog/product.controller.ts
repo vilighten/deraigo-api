@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Patch,
   Delete,
   Get,
   Param,
@@ -70,5 +71,12 @@ export class ProductController {
   })
   remove(@Param('id') id: string) {
     return this.productService.remove(id);
+  }
+
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Patch(':id/stock')
+  adjustStock(@Param('id') id: string, @Body() dto: { delta: number }) {
+    return this.productService.adjustStock(id, dto.delta);
   }
 }

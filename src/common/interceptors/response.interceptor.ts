@@ -32,10 +32,9 @@ export class ResponseInterceptor<T> implements NestInterceptor<
     return next.handle().pipe(
       map((result: T | ControllerShapedResult<T>) => {
         const shaped = (result ?? {}) as ControllerShapedResult<T>;
+
         const hasEnvelope =
-          shaped &&
-          typeof shaped === 'object' &&
-          ('message' in shaped || 'data' in shaped);
+          shaped && typeof shaped === 'object' && 'message' in shaped;
 
         const data = hasEnvelope ? (shaped.data ?? (null as T)) : (result as T);
         const message = hasEnvelope ? (shaped.message ?? 'Success') : 'Success';

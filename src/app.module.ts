@@ -29,6 +29,7 @@ import { ProfileModule } from './modules/profile/profile.module';
 import { AddressModule } from './modules/address/address.module';
 import { SessionsModule } from './modules/sessions/sessions.module';
 import { LoginHistoryModule } from './modules/login-history/login-history.module';
+import { AuditLogModule } from './modules/audit-logs/audit-log.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { OrderModule } from './modules/orders/order.module';
@@ -40,6 +41,8 @@ import { WalletModule } from './modules/wallet/wallet.module';
 import { MembershipModule } from './modules/membership/membership.module';
 import { MediaModule } from './modules/media/media.module';
 import { ContentModule } from './modules/content/content.module';
+import { ShippingModule } from './modules/shipping/shipping.module';
+import { PagesModule } from './modules/pages/pages.module';
 import { SettingsModule } from './modules/settings/settings.module';
 
 @Module({
@@ -74,6 +77,7 @@ import { SettingsModule } from './modules/settings/settings.module';
     AddressModule,
     SessionsModule,
     LoginHistoryModule,
+    AuditLogModule,
     RolesModule,
     CatalogModule,
     OrderModule,
@@ -85,6 +89,8 @@ import { SettingsModule } from './modules/settings/settings.module';
     MembershipModule,
     MediaModule,
     ContentModule,
+    PagesModule,
+    ShippingModule,
     SettingsModule,
   ],
   controllers: [AppController],

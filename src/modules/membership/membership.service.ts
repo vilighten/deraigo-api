@@ -65,4 +65,8 @@ export class MembershipService {
   async cancelMembership(id: string) {
     return this.membershipRepository.cancelMembership(id);
   }
+
+  async getLeaderboard() {
+    return this.membershipRepository.findLeaderboard();
+  }
 }

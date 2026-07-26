@@ -33,4 +33,26 @@ export class NotificationsRepository extends BaseRepository<
       data: { isRead: true, readAt: new Date() },
     });
   }
+
+  async getPreferences(userId: string) {
+    return this.prisma.notificationPreference.findUnique({
+      where: { userId },
+    });
+  }
+
+  async createPreferences(userId: string) {
+    return this.prisma.notificationPreference.create({
+      data: { userId },
+    });
+  }
+
+  async updatePreferences(
+    userId: string,
+    data: Prisma.NotificationPreferenceUpdateInput,
+  ) {
+    return this.prisma.notificationPreference.update({
+      where: { userId },
+      data,
+    });
+  }
 }

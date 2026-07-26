@@ -737,6 +737,14 @@ export class AuthService {
     return { message: 'Two-factor authentication disabled successfully' };
   }
 
+  async adminDisableTwoFactor(userId: string) {
+    const user = await this.authRepository.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+
+    await this.authRepository.updateUser(userId, { twoFactorEnabled: false });
+    return { message: 'Two-factor authentication disabled by admin' };
+  }
+
   // ==================================================================
   // SESSIONS & LOGIN HISTORY
   // ==================================================================
@@ -765,5 +773,37 @@ export class AuthService {
 
   async listLoginHistory(userId: string) {
     return this.authRepository.findLoginHistoryForUser(userId);
+  }
+
+  // ==================================================================
+  // OTP Logs + Email Verifications (Admin Read-Only)
+  // ==================================================================
+
+  async listOtpLogs(userId?: string, page = 1, limit = 20) {
+    const skip = (page - 1) * limit;
+    const where = userId ? { userId } : {};
+
+    const [data, total] = await Promise.all([
+      this.prisma.otpLog.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+      }),
+      this.prisma.otpLog.count({ where }),
+    ]);
+
+    return {
+      data,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async listEmailVerifications(userId?: string) {
+    return this.prisma.emailVerification.findMany({
+      where: userId ? { userId } : {},
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
   }
 }

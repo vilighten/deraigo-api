@@ -63,4 +63,9 @@ export class MembershipController {
   cancelMembership(@Param('id') id: string) {
     return this.membershipService.cancelMembership(id);
   }
+
+  @Get('leaderboard')
+  getLeaderboard() {
+    return this.membershipService.getLeaderboard();
+  }
 }

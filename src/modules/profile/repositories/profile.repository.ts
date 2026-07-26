@@ -22,10 +22,6 @@ export class ProfileRepository extends BaseRepository<
   /**
    * Upserts the profile row and (if provided) the User's firstName/lastName
    * in a single transaction, since those live on two different tables.
-   *
-   * Uses the "Unchecked" input shape (scalar countryId/stateId/cityId
-   * instead of nested `connect` relation objects) - this is what allows
-   * the exact same object to be valid for both `create` and `update`.
    */
   async updateForUser(
     userId: string,
@@ -54,6 +50,22 @@ export class ProfileRepository extends BaseRepository<
           ...params.profileData,
         } as Prisma.ProfileUncheckedCreateInput,
       });
+    });
+  }
+
+  /**
+   * Avatar User table mein store hota hai (common practice)
+   */
+  async updateAvatar(userId: string, avatarUrl: string) {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { avatarUrl },
+      select: {
+        id: true,
+        avatarUrl: true,
+        firstName: true,
+        lastName: true,
+      },
     });
   }
 }
