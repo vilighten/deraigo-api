@@ -28,8 +28,9 @@ export class SessionsRepository extends BaseRepository<
           id: true,
           email: true,
           username: true,
-          firstName: true,
-          lastName: true,
+          profile: {
+            select: { firstName: true, lastName: true },
+          },
         },
       },
     });

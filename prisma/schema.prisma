@@ -224,10 +224,6 @@ model User {
   phone    String? @unique
   password String
 
-  firstName String
-  lastName  String
-  avatarUrl String?
-
   provider   AccountProvider @default(LOCAL)
   providerId String?
 

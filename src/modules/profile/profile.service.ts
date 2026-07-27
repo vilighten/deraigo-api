@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ProfileRepository } from './repositories/profile.repository';
 import { UpdateProfileDto } from './dto/update-profile.dto';
-import { AuditLogService } from '../audit-logs/audit-log.service'; // apna actual path
+import { AuditLogService } from '../audit-logs/audit-log.service';
 
 @Injectable()
 export class ProfileService {
@@ -10,20 +10,107 @@ export class ProfileService {
     private readonly auditLogService: AuditLogService,
   ) {}
 
+  /**
+   * Returns the authenticated user's own profile.
+   * Used by /me/profile endpoints.
+   */
   async getMyProfile(userId: string) {
     const profile = await this.profileRepository.findByUserId(userId);
     if (!profile) throw new NotFoundException('Profile not found');
     return profile;
   }
 
+  /**
+   * Self-service profile update.
+   * Actor defaults to the same user when not provided (normal client flow).
+   */
   async updateMyProfile(
     userId: string,
     dto: UpdateProfileDto,
     actorId?: string,
   ) {
+    return this.updateProfile(userId, dto, actorId ?? userId);
+  }
+
+  /**
+   * Updates only the avatar URL.
+   * Separated from full profile update so avatar upload can be atomic
+   * and audited independently.
+   */
+  async updateAvatar(userId: string, avatarUrl: string, actorId?: string) {
     const before = await this.profileRepository.findByUserId(userId);
     if (!before) throw new NotFoundException('Profile not found');
 
+    const updated = await this.profileRepository.updateAvatar(
+      userId,
+      avatarUrl,
+    );
+
+    // Audit only the changed field to keep the log lean
+    await this.auditLogService.log({
+      actorId: actorId ?? userId,
+      action: 'UPDATE',
+      entity: 'Profile',
+      entityId: userId,
+      before: { avatarUrl: before.avatarUrl },
+      after: { avatarUrl },
+    });
+
+    return updated;
+  }
+
+  /**
+   * Public / internal lookup by userId.
+   * Throws if the profile row does not exist (user may be soft-deleted).
+   */
+  async getProfileByUserId(userId: string) {
+    const profile = await this.profileRepository.findByUserId(userId);
+    if (!profile) throw new NotFoundException('Profile not found');
+    return profile;
+  }
+
+  // ─── Admin-scoped (User Management) ──────────────────────────────
+
+  /**
+   * Admin view of any user's profile.
+   * Currently re-uses the same lookup; kept separate for future
+   * permission / field-level filtering.
+   */
+
+  async getProfileForAdmin(userId: string) {
+    return this.getProfileByUserId(userId);
+  }
+
+  /**
+   * Admin-initiated profile update.
+   * actorId is required so the audit log records who performed the change.
+   */
+  async updateProfileForAdmin(
+    userId: string,
+    dto: UpdateProfileDto,
+    actorId: string,
+  ) {
+    return this.updateProfile(userId, dto, actorId);
+  }
+
+  // ─── Shared implementation ───────────────────────────────────────
+
+  /**
+   * Core profile update used by both self-service and admin flows.
+   *
+   * firstName / lastName live on the User model, while the rest of the
+   * fields belong to the Profile model. The repository handles the
+   * dual-table write in a single transaction.
+   */
+  private async updateProfile(
+    userId: string,
+    dto: UpdateProfileDto,
+    actorId: string,
+  ) {
+    const before = await this.profileRepository.findByUserId(userId);
+    if (!before) throw new NotFoundException('Profile not found');
+
+    // Split DTO: name fields → User table, remaining → Profile table
     const { firstName, lastName, ...profileFields } = dto;
 
     const updated = await this.profileRepository.updateForUser(userId, {
@@ -44,7 +131,7 @@ export class ProfileService {
     });
 
     await this.auditLogService.log({
-      actorId: actorId ?? userId,
+      actorId,
       action: 'UPDATE',
       entity: 'Profile',
       entityId: userId,
@@ -61,31 +148,23 @@ export class ProfileService {
 
     return updated;
   }
-
-  async updateAvatar(userId: string, avatarUrl: string, actorId?: string) {
-    const before = await this.profileRepository.findByUserId(userId);
-    if (!before) throw new NotFoundException('Profile not found');
-
-    const updated = await this.profileRepository.updateAvatar(
-      userId,
-      avatarUrl,
-    );
-
-    await this.auditLogService.log({
-      actorId: actorId ?? userId,
-      action: 'UPDATE',
-      entity: 'Profile',
-      entityId: userId,
-      before: { avatarUrl: (before as any).avatarUrl },
-      after: { avatarUrl },
-    });
-
-    return updated;
-  }
-
-  async getProfileByUserId(userId: string) {
-    const profile = await this.profileRepository.findByUserId(userId);
-    if (!profile) throw new NotFoundException('Profile not found');
-    return profile;
-  }
 }
+
+/**
+ * Updates only the avatar URL on the related Profile row.
+ */
+
+// async updateAvatar(id: string, avatarUrl: string, actorId?: string) {
+//   await this.findById(id);
+//   await this.usersRepository.updateAvatar(id, avatarUrl);
+
+//   await this.auditLogService.log({
+//     actorId,
+//     action: 'UPDATE',
+//     entity: 'User',
+//     entityId: id,
+//     after: { avatarUrl },
+//   });
+
+//   return this.findById(id);
+// }

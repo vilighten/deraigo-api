@@ -174,12 +174,11 @@ export class AuthService {
       firstName: dto.firstName,
       lastName: dto.lastName,
       passwordHash,
-      bio: dto.bio,
     });
 
     // Fire-and-forget - welcome email failing shouldn't fail registration.
     await this.mailService
-      .sendWelcome(user.email, user.firstName)
+      .sendWelcome(user.email, user.profile.firstName)
       .catch(() => undefined);
 
     return {
@@ -405,7 +404,8 @@ export class AuthService {
 
     this.mailService
       .sendLoginAlert(userWithRoles.email, {
-        firstName: userWithRoles.firstName,
+        firstName:
+          userWithRoles.profile?.firstName ?? userWithRoles.username ?? 'there',
         browser: device.browser,
         os: device.operatingSystem,
         ipAddress: device.ipAddress,
@@ -551,8 +551,9 @@ export class AuthService {
       id: userWithRoles.id,
       username: userWithRoles.username,
       email: userWithRoles.email,
-      firstName: userWithRoles.firstName,
-      lastName: userWithRoles.lastName,
+      firstName: userWithRoles.profile?.firstName ?? '',
+      lastName: userWithRoles.profile?.lastName ?? '',
+      avatarUrl: userWithRoles.profile?.avatarUrl ?? null,
       status: userWithRoles.status,
       twoFactorEnabled: userWithRoles.twoFactorEnabled,
       roles,

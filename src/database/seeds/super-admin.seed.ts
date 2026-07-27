@@ -5,9 +5,9 @@ import { ROLES } from './rbac.seed-data';
 export async function seedSuperAdmin(prisma: PrismaClient): Promise<void> {
   const email = process.env.SUPER_ADMIN_EMAIL;
   const username = process.env.SUPER_ADMIN_USERNAME;
-  const password = process.env.SUPER_ADMIN_PASSWORD;
   const firstName = process.env.SUPER_ADMIN_FIRST_NAME ?? 'Super';
   const lastName = process.env.SUPER_ADMIN_LAST_NAME ?? 'Admin';
+  const password = process.env.SUPER_ADMIN_PASSWORD;
 
   if (!email || !username || !password) {
     console.warn(
@@ -45,16 +45,19 @@ export async function seedSuperAdmin(prisma: PrismaClient): Promise<void> {
       data: {
         email: email.toLowerCase(),
         username: username.toLowerCase(),
-        firstName,
-        lastName,
         password: passwordHash,
         status: UserStatus.ACTIVE,
         isEmailVerified: true,
         emailVerifiedAt: new Date(),
+        profile: {
+          create: {
+            firstName,
+            lastName,
+            avatarUrl: null,
+          },
+        },
       },
     });
-
-    await tx.profile.create({ data: { userId: user.id } });
 
     await tx.userRole.create({
       data: { userId: user.id, roleId: superAdminRole.id },

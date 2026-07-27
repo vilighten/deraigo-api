@@ -10,6 +10,7 @@ import { Prisma } from '../../../generated/prisma/client';
  * (role/rolePermissions/permission become invisible to TS).
  */
 export const userWithRolesInclude = {
+  profile: true,
   userRoles: {
     include: {
       role: {
@@ -36,18 +37,37 @@ export type UserDetail = Prisma.UserGetPayload<{
   include: typeof userDetailInclude;
 }>;
 
-export function flattenRoles(user: UserWithRoles): {
-  roles: string[];
-  permissions: string[];
-} {
+export function flattenRoles(user: UserWithRoles) {
   const roles = user.userRoles.map((ur) => ur.role.name);
   const permissionsSet = new Set<string>();
-
   for (const ur of user.userRoles) {
     for (const rp of ur.role.rolePermissions) {
       permissionsSet.add(rp.permission.name);
     }
   }
-
   return { roles, permissions: Array.from(permissionsSet) };
+}
+
+/**
+ * Flattens Profile's firstName/lastName/avatarUrl onto the top level of
+ * the returned object, so API responses stay backwards-compatible with
+ * the frontend (which was built expecting these fields directly on User).
+ */
+export function flattenProfileFields<
+  T extends {
+    profile?: {
+      firstName?: string;
+      lastName?: string;
+      avatarUrl?: string | null;
+    } | null;
+  },
+>(
+  user: T,
+): T & { firstName: string; lastName: string; avatarUrl: string | null } {
+  return {
+    ...user,
+    firstName: user.profile?.firstName ?? '',
+    lastName: user.profile?.lastName ?? '',
+    avatarUrl: user.profile?.avatarUrl ?? null,
+  };
 }

@@ -12,6 +12,11 @@ import {
 import { ParsedDeviceInfo } from '../../../common/utils/device.util';
 
 export interface UserWithAccess extends User {
+  profile: {
+    firstName: string;
+    lastName: string;
+    avatarUrl: string | null;
+  } | null;
   userRoles: Array<{
     role: {
       name: string;
@@ -19,6 +24,17 @@ export interface UserWithAccess extends User {
     };
   }>;
 }
+
+// export const userWithAccessInclude = {
+//   profile: { select: { firstName: true, lastName: true, avatarUrl: true } },
+//   userRoles: {
+//     include: {
+//       role: {
+//         include: { rolePermissions: { include: { permission: true } } },
+//       },
+//     },
+//   },
+// } satisfies Prisma.UserInclude;
 
 export function flattenUserAccess(user: UserWithAccess): {
   roles: string[];
@@ -72,6 +88,7 @@ export class AuthRepository {
     return this.prisma.user.findFirst({
       where: { id, deletedAt: null },
       include: {
+        profile: true,
         userRoles: {
           include: {
             role: {
@@ -80,7 +97,7 @@ export class AuthRepository {
           },
         },
       },
-    });
+    }) as Promise<UserWithAccess | null>;
   }
 
   async isEmailTaken(email: string): Promise<boolean> {
@@ -106,44 +123,44 @@ export class AuthRepository {
 
   // ---------- Registration ----------
 
-  async createUser(data: {
+  async createUser(params: {
     email: string;
     username: string;
     firstName: string;
     lastName: string;
     passwordHash: string;
-    bio?: string;
-  }): Promise<User> {
+  }): Promise<User & { profile: { firstName: string; lastName: string } }> {
     return this.prisma.executeInTransaction(async (tx) => {
-      const memberRole = await tx.role.findFirst({ where: { name: 'MEMBER' } });
-
       const user = await tx.user.create({
         data: {
-          email: data.email.toLowerCase(),
-          username: data.username.toLowerCase(),
-          firstName: data.firstName,
-          lastName: data.lastName,
-          password: data.passwordHash,
+          email: params.email.toLowerCase(),
+          username: params.username.toLowerCase(),
+          password: params.passwordHash,
           isEmailVerified: true,
           emailVerifiedAt: new Date(),
         },
       });
 
-      if (data.bio) {
-        await tx.profile.create({
-          data: { userId: user.id, bio: data.bio },
-        });
-      } else {
-        await tx.profile.create({ data: { userId: user.id } });
-      }
+      const profile = await tx.profile.create({
+        data: {
+          userId: user.id,
+          firstName: params.firstName,
+          lastName: params.lastName,
+        },
+      });
 
-      if (memberRole) {
-        await tx.userRole.create({
-          data: { userId: user.id, roleId: memberRole.id },
-        });
+      const role = await tx.role.findFirst({ where: { name: 'MEMBER' } });
+      if (!role) {
+        throw new Error(
+          'Default role "MEMBER" not found. Run the seeder first.',
+        );
       }
+      await tx.userRole.create({ data: { userId: user.id, roleId: role.id } });
 
-      return user;
+      return {
+        ...user,
+        profile: { firstName: profile.firstName, lastName: profile.lastName },
+      };
     });
   }
 

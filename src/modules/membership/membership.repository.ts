@@ -100,8 +100,13 @@ export class MembershipRepository extends BaseRepository<
             id: true,
             email: true,
             username: true,
-            firstName: true,
-            lastName: true,
+            profile: {
+              select: {
+                firstName: true,
+                lastName: true,
+                avatarUrl: true,
+              },
+            },
           },
         },
       },
@@ -121,7 +126,18 @@ export class MembershipRepository extends BaseRepository<
       orderBy: { rewardPoints: 'desc' },
       take: limit,
       include: {
-        user: { select: { firstName: true, lastName: true, avatarUrl: true } },
+        user: {
+          select: {
+            email: true,
+            profile: {
+              select: {
+                firstName: true,
+                lastName: true,
+                avatarUrl: true,
+              },
+            },
+          },
+        },
       },
     });
   }

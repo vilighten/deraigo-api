@@ -32,16 +32,6 @@ export class CreateUserDto {
   )
   username!: string;
 
-  @ApiProperty({ example: 'Jane' })
-  @IsString()
-  @MaxLength(50)
-  firstName!: string;
-
-  @ApiProperty({ example: 'Doe' })
-  @IsString()
-  @MaxLength(50)
-  lastName!: string;
-
   @ApiProperty({ example: 'jane.doe@example.com' })
   @IsEmail()
   @Transform(({ value }) =>
@@ -54,11 +44,6 @@ export class CreateUserDto {
   @IsPhoneNumber()
   phone?: string;
 
-  @ApiProperty({ example: 'Str0ng!Passw0rd' })
-  @IsString()
-  @MinLength(8)
-  password!: string;
-
   @ApiPropertyOptional({
     description: 'Role names to assign (defaults to MEMBER if omitted)',
     type: [String],
@@ -68,6 +53,11 @@ export class CreateUserDto {
   @IsArray()
   @IsString({ each: true })
   roleNames?: string[];
+
+  @ApiProperty({ example: 'Str0ng!Passw0rd' })
+  @IsString()
+  @MinLength(8)
+  password!: string;
 }
 
 export class UpdateUserDto extends PartialType(

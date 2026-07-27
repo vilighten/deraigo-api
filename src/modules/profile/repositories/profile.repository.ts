@@ -20,8 +20,7 @@ export class ProfileRepository extends BaseRepository<
   }
 
   /**
-   * Upserts the profile row and (if provided) the User's firstName/lastName
-   * in a single transaction, since those live on two different tables.
+   * Upserts the profile row (including firstName/lastName which live on Profile model).
    */
   async updateForUser(
     userId: string,
@@ -31,37 +30,37 @@ export class ProfileRepository extends BaseRepository<
       profileData: Prisma.ProfileUncheckedUpdateInput;
     },
   ) {
-    return this.prisma.executeInTransaction(async (tx) => {
-      if (params.firstName || params.lastName) {
-        await tx.user.update({
-          where: { id: userId },
-          data: {
-            firstName: params.firstName,
-            lastName: params.lastName,
-          },
-        });
-      }
+    const dataToUpdate: Prisma.ProfileUncheckedUpdateInput = {
+      ...params.profileData,
+      ...(params.firstName !== undefined && { firstName: params.firstName }),
+      ...(params.lastName !== undefined && { lastName: params.lastName }),
+    };
 
-      return tx.profile.upsert({
-        where: { userId },
-        update: params.profileData,
-        create: {
-          userId,
-          ...params.profileData,
-        } as Prisma.ProfileUncheckedCreateInput,
-      });
+    const dataToCreate: Prisma.ProfileUncheckedCreateInput = {
+      ...(params.profileData as Prisma.ProfileUncheckedCreateInput),
+      userId,
+      firstName: params.firstName ?? '',
+      lastName: params.lastName ?? '',
+    };
+
+    return this.prisma.profile.upsert({
+      where: { userId },
+      update: dataToUpdate,
+      create: dataToCreate,
+      include: { country: true, state: true, city: true },
     });
   }
 
   /**
-   * Avatar User table mein store hota hai (common practice)
+   * Avatar Profile table mein store hota hai.
    */
   async updateAvatar(userId: string, avatarUrl: string) {
-    return this.prisma.user.update({
-      where: { id: userId },
+    return this.prisma.profile.update({
+      where: { userId },
       data: { avatarUrl },
       select: {
         id: true,
+        userId: true,
         avatarUrl: true,
         firstName: true,
         lastName: true,

@@ -46,7 +46,17 @@ export class AuditLogService {
         skip,
         take: limit,
         include: {
-          actor: { select: { firstName: true, lastName: true, email: true } },
+          actor: {
+            select: {
+              email: true,
+              profile: {
+                select: {
+                  firstName: true,
+                  lastName: true,
+                },
+              },
+            },
+          },
         },
       }),
       this.prisma.auditLog.count({ where }),

@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { AddressService } from './address.service';
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
 
@@ -20,6 +21,8 @@ import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
 @Controller({ path: 'addresses', version: '1' })
 export class AddressController {
   constructor(private readonly addressService: AddressService) {}
+
+  /* ========== SELF (current user) ========== */
 
   @Get()
   @ApiOperation({ summary: "List the current user's addresses" })
@@ -60,5 +63,55 @@ export class AddressController {
   @ApiOperation({ summary: 'Delete an address' })
   remove(@CurrentUser('sub') userId: string, @Param('id') id: string) {
     return this.addressService.remove(userId, id);
+  }
+
+  /* ========== ADMIN (any user) ========== */
+  /* Static path "user/..." must be BEFORE generic :id if conflicts — 
+     here prefix is different so OK */
+
+  @Get('user/:userId')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: "Admin: list a user's addresses" })
+  adminFindAll(@Param('userId') userId: string) {
+    return this.addressService.findAll(userId);
+  }
+
+  @Post('user/:userId')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Admin: create address for a user' })
+  adminCreate(@Param('userId') userId: string, @Body() dto: CreateAddressDto) {
+    return this.addressService.create(userId, dto);
+  }
+
+  @Put('user/:userId/:addressId')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Admin: update a user address' })
+  adminUpdate(
+    @Param('userId') userId: string,
+    @Param('addressId') addressId: string,
+    @Body() dto: UpdateAddressDto,
+  ) {
+    return this.addressService.update(userId, addressId, dto);
+  }
+
+  @Patch('user/:userId/:addressId/default')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Admin: set default address' })
+  adminSetDefault(
+    @Param('userId') userId: string,
+    @Param('addressId') addressId: string,
+  ) {
+    return this.addressService.setDefault(userId, addressId);
+  }
+
+  @Delete('user/:userId/:addressId')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Admin: delete a user address' })
+  adminRemove(
+    @Param('userId') userId: string,
+    @Param('addressId') addressId: string,
+  ) {
+    return this.addressService.remove(userId, addressId);
   }
 }
