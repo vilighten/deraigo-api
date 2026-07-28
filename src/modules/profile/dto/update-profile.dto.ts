@@ -3,14 +3,24 @@ import { Type } from 'class-transformer';
 import {
   IsDateString,
   IsEnum,
+  IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
 } from 'class-validator';
 import { Gender } from '../../../generated/prisma/client';
 
 export class UpdateProfileDto {
+  @ApiPropertyOptional({
+    example: 'https://res.cloudinary.com/deraigo/image/upload/avatar.jpg',
+  })
+  @IsString()
+  @IsNotEmpty()
+  @IsUrl()
+  avatarUrl!: string;
+
   @ApiPropertyOptional({ example: 'Jane' })
   @IsOptional()
   @IsString()

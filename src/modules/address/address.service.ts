@@ -86,4 +86,41 @@ export class AddressService {
       throw new ForbiddenException('You do not have access to this address');
     }
   }
+
+  async findOneAdmin(userId: string, addressId: string) {
+    const address = await this.addressRepository.findByIdForUser(
+      addressId,
+      userId,
+    );
+    if (!address) throw new NotFoundException('Address not found');
+    return address;
+  }
+
+  async updateAdmin(userId: string, addressId: string, dto: UpdateAddressDto) {
+    const existing = await this.addressRepository.findByIdForUser(
+      addressId,
+      userId,
+    );
+    if (!existing) throw new NotFoundException('Address not found');
+    return this.addressRepository.updateForUser(addressId, userId, { ...dto });
+  }
+
+  async removeAdmin(userId: string, addressId: string) {
+    const existing = await this.addressRepository.findByIdForUser(
+      addressId,
+      userId,
+    );
+    if (!existing) throw new NotFoundException('Address not found');
+    await this.addressRepository.softDeleteForUser(addressId);
+    return { message: 'Address deleted successfully' };
+  }
+
+  async setDefaultAdmin(userId: string, addressId: string) {
+    const existing = await this.addressRepository.findByIdForUser(
+      addressId,
+      userId,
+    );
+    if (!existing) throw new NotFoundException('Address not found');
+    return this.addressRepository.setDefault(addressId, userId);
+  }
 }

@@ -118,7 +118,9 @@ export class UsersController {
    * actorId is passed so the audit log records who made the change.
    */
   @Put(':id')
-  @ApiOperation({ summary: 'Update a user' })
+  @ApiOperation({
+    summary: 'Update core identity fields (email, username, phone)',
+  })
   update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
     return this.usersService.update(id, dto);
   }
@@ -128,6 +130,7 @@ export class UsersController {
    * Optional reason is stored in the audit log.
    */
   @Patch(':id/status')
+  @ApiOperation({ summary: 'Change user status (ACTIVE / SUSPENDED / BANNED)' })
   updateStatus(
     @Param('id') id: string,
     @Body() dto: UpdateUserStatusDto,
@@ -182,7 +185,7 @@ export class UsersController {
    * Irreversible — restricted to SUPER_ADMIN only.
    */
   @Delete(':id/permanent')
-  @Roles('SUPER_ADMIN') // only super admin
+  @Roles('SUPER_ADMIN')
   @ApiOperation({ summary: 'Permanently delete a user (irreversible)' })
   permanentDelete(
     @Param('id') id: string,

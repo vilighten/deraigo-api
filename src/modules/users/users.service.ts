@@ -82,17 +82,17 @@ export class UsersService {
    * Uniqueness checks include soft-deleted rows to prevent collisions on restore.
    */
   async create(dto: CreateUserDto, actorId?: string) {
-    const [emailTaken, usernameTaken] = await Promise.all([
-      this.usersRepository.findByEmail(dto.email, true),
+    const [usernameTaken, emailTaken] = await Promise.all([
       this.usersRepository.findByUsername(dto.username, true),
+      this.usersRepository.findByEmail(dto.email, true),
     ]);
 
-    if (emailTaken) throw new ConflictException('Email already registered');
     if (usernameTaken) throw new ConflictException('Username already taken');
+    if (emailTaken) throw new ConflictException('Email already registered');
 
     const passwordHash = await hashPassword(dto.password);
 
-    const user = await this.usersRepository.createWithProfileAndRoles({
+    const user = await this.usersRepository.createWithRoles({
       username: dto.username,
       email: dto.email,
       phone: dto.phone,
@@ -106,7 +106,7 @@ export class UsersService {
       action: 'CREATE',
       entity: 'User',
       entityId: user.id,
-      after: { email: user.email, username: user.username },
+      after: { username: user.username, email: user.email },
     });
 
     return this.findById(user.id);
@@ -138,9 +138,9 @@ export class UsersService {
       }
     }
 
-    await this.usersRepository.updateWithProfile(id, {
-      email: dto.email?.toLowerCase(),
+    await this.usersRepository.updateUserFields(id, {
       username: dto.username?.toLowerCase(),
+      email: dto.email?.toLowerCase(),
       phone: dto.phone,
     });
 
@@ -149,7 +149,7 @@ export class UsersService {
       action: 'UPDATE',
       entity: 'User',
       entityId: id,
-      before: { email: before.email, username: before.username },
+      before: { username: before.username, email: before.email },
       after: dto,
     });
 
@@ -195,22 +195,6 @@ export class UsersService {
     return { message: 'User deleted successfully' };
   }
 
-  /**
-   * Restores a soft-deleted user back to ACTIVE status.
-   */
-  async restore(id: string, actorId?: string) {
-    await this.usersRepository.restore(id);
-
-    await this.auditLogService.log({
-      actorId,
-      action: 'RESTORE',
-      entity: 'User',
-      entityId: id,
-    });
-
-    return { message: 'User restored successfully' };
-  }
-
   async permanentDelete(id: string, actorId?: string) {
     // Allow permanent delete even if already soft-deleted
     const exists = await this.usersRepository.existsById(id);
@@ -231,6 +215,22 @@ export class UsersService {
     });
 
     return { message: 'User permanently deleted' };
+  }
+
+  /**
+   * Restores a soft-deleted user back to ACTIVE status.
+   */
+  async restore(id: string, actorId?: string) {
+    await this.usersRepository.restore(id);
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'RESTORE',
+      entity: 'User',
+      entityId: id,
+    });
+
+    return { message: 'User restored successfully' };
   }
 
   // ─── Roles ───────────────────────────────────────────────────────

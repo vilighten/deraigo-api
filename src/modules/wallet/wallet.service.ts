@@ -136,4 +136,14 @@ export class WalletService {
       },
     });
   }
+
+  async getWalletForAdmin(userId: string) {
+    const wallet = await this.walletRepository.findOrCreateForUser(userId);
+    const transactions = await this.walletRepository.findTransactions(
+      wallet.id,
+      1,
+      20,
+    );
+    return { ...wallet, transactions: transactions.data };
+  }
 }

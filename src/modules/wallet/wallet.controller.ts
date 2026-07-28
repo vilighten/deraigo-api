@@ -63,4 +63,10 @@ export class WalletController {
   ) {
     return this.walletService.processWithdrawal(id, dto);
   }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('user/:userId')
+  getWalletForAdmin(@Param('userId') userId: string) {
+    return this.walletService.getWalletForAdmin(userId);
+  }
 }

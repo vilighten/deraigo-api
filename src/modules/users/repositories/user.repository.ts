@@ -15,12 +15,13 @@ import {
  *
  * Responsibilities:
  *  - Admin list / detail queries
- *  - User + Profile dual-table writes (transactional)
- *  - Soft-delete / restore
+ *  - User table writes only (email, username, phone, status…)
+ *  - Soft-delete / restore / permanent delete
  *  - Role assignment
- *  - Bulk status & soft-delete operations
+ *  - Bulk operations
  *
- * Business logic stays in UsersService; this class only talks to Prisma.
+ * Profile fields (firstName, lastName, avatar, bio, etc.)
+ * are handled exclusively by the Profile module.
  */
 @Injectable()
 export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
@@ -129,18 +130,16 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
   // ─── Create ──────────────────────────────────────────────────────
 
   /**
-   * Atomically creates User + Profile + Role assignments in one transaction.
-   * Admin-created users are marked ACTIVE and email-verified by default.
+   * Creates User + empty Profile + roles in one transaction.
+   * Profile row is created empty so the 1:1 relation always exists.
+   * firstName / lastName / avatar will be filled later via Profile module.
    */
-  async createWithProfileAndRoles(params: {
+  async createWithRoles(params: {
     username: string;
     email: string;
     phone?: string;
-    firstName?: string;
-    lastName?: string;
-    avatarUrl?: string;
-    roleNames: string[];
     passwordHash: string;
+    roleNames: string[];
     createdById?: string;
   }): Promise<User> {
     return this.prisma.executeInTransaction(async (tx) => {
@@ -154,16 +153,7 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
           isEmailVerified: true,
           emailVerifiedAt: new Date(),
           createdById: params.createdById,
-
-          profile: {
-            create: {
-              firstName: params.firstName ?? '',
-              lastName: params.lastName ?? '',
-              avatarUrl: params.avatarUrl,
-            },
-          },
         },
-        include: { profile: true },
       });
 
       const roles = await tx.role.findMany({
@@ -180,48 +170,19 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
     });
   }
 
-  // ─── Update ──────────────────────────────────────────────────────
+  // ─── Update (User fields only) ───────────────────────────────────
 
   /**
-   * Updates User fields and optionally upserts firstName / lastName
-   * on the related Profile row — all inside a single transaction.
+   * Updates only User table fields (email, username, phone…).
+   * Profile fields are never touched here.
    */
-  async updateWithProfile(
+  async updateUserFields(
     id: string,
-    userFields: Prisma.UserUpdateInput,
-    profileFields: { firstName?: string; lastName?: string },
+    data: Prisma.UserUpdateInput,
   ): Promise<User> {
-    return this.prisma.executeInTransaction(async (tx) => {
-      const user = await tx.user.update({ where: { id }, data: userFields });
-
-      if (
-        profileFields.firstName !== undefined ||
-        profileFields.lastName !== undefined
-      ) {
-        await tx.profile.upsert({
-          where: { userId: id },
-          update: profileFields,
-          create: {
-            userId: id,
-            firstName: profileFields.firstName ?? '',
-            lastName: profileFields.lastName ?? '',
-          },
-        });
-      }
-
-      return user;
-    });
-  }
-
-  /**
-   * Upserts avatarUrl on the Profile row.
-   * Creates a minimal Profile if one does not yet exist.
-   */
-  async updateAvatar(id: string, avatarUrl: string): Promise<void> {
-    await this.prisma.profile.upsert({
-      where: { userId: id },
-      update: { avatarUrl },
-      create: { userId: id, firstName: '', lastName: '', avatarUrl },
+    return this.prisma.user.update({
+      where: { id },
+      data,
     });
   }
 

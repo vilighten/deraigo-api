@@ -114,4 +114,35 @@ export class AddressController {
   ) {
     return this.addressService.remove(userId, addressId);
   }
+
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Put('user/:userId/:addressId')
+  updateForAdmin(
+    @Param('userId') userId: string,
+    @Param('addressId') addressId: string,
+    @Body() dto: UpdateAddressDto,
+  ) {
+    return this.addressService.updateAdmin(userId, addressId, dto);
+  }
+
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Delete('user/:userId/:addressId')
+  removeForAdmin(
+    @Param('userId') userId: string,
+    @Param('addressId') addressId: string,
+  ) {
+    return this.addressService.removeAdmin(userId, addressId);
+  }
+
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Patch('user/:userId/:addressId/default')
+  setDefaultForAdmin(
+    @Param('userId') userId: string,
+    @Param('addressId') addressId: string,
+  ) {
+    return this.addressService.setDefaultAdmin(userId, addressId);
+  }
 }
