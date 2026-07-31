@@ -19,7 +19,10 @@ export class LoginHistoryService {
     );
   }
 
-  async findForUser(userId: string) {
-    return this.loginHistoryRepository.findForUser(userId);
+  async findForUser(userId: string, page = 1, limit = 20) {
+    return this.loginHistoryRepository.findAllPaginated(
+      { userId },
+      { page, limit },
+    );
   }
 }

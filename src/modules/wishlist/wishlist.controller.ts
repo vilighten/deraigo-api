@@ -2,6 +2,7 @@ import { Controller, Delete, Get, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { WishlistService } from './wishlist.service';
+import { Roles } from '../../common/decorators/roles.decorator';
 
 @ApiTags('Wishlist')
 @ApiBearerAuth('access-token')
@@ -31,5 +32,12 @@ export class WishlistController {
     @Param('productId') productId: string,
   ) {
     return this.wishlistService.remove(userId, productId);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('user/:userId')
+  @ApiOperation({ summary: "List a specific user's wishlist (admin)" })
+  findForUser(@Param('userId') userId: string) {
+    return this.wishlistService.findAll(userId);
   }
 }

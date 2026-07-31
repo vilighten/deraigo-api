@@ -40,6 +40,16 @@ export class ReviewsService {
     });
   }
 
+  async findByUser(userId: string) {
+    return this.prisma.review.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        product: { select: { id: true, name: true, thumbnail: true } },
+      },
+    });
+  }
+
   async create(userId: string, dto: CreateReviewDto) {
     const existing = await this.prisma.review.findUnique({
       where: { userId_productId: { userId, productId: dto.productId } },

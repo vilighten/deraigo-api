@@ -20,8 +20,18 @@ export class LoginHistoryController {
   }
 
   @Get('user/:userId')
-  @ApiOperation({ summary: 'List login history for a specific user' })
-  findForUser(@Param('userId') userId: string) {
-    return this.loginHistoryService.findForUser(userId);
+  @ApiOperation({
+    summary: 'List login history for a specific user (paginated)',
+  })
+  findForUser(
+    @Param('userId') userId: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.loginHistoryService.findForUser(
+      userId,
+      page ? parseInt(page, 10) : 1,
+      limit ? parseInt(limit, 10) : 20,
+    );
   }
 }

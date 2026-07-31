@@ -7,13 +7,14 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags, ApiOperation } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { BagService } from './bag.service';
 import { AddBagItemDto } from './dto/add-bag-item.dto';
 import { UpdateBagItemDto } from './dto/update-bag-item.dto';
+import { Roles } from '../../common/decorators/roles.decorator';
 
-@ApiTags('Cart')
+@ApiTags('Bag')
 @ApiBearerAuth('access-token')
 @Controller({ path: 'bag', version: '1' })
 export class BagController {
@@ -49,5 +50,12 @@ export class BagController {
   @Delete()
   clear(@CurrentUser('sub') userId: string) {
     return this.bagService.clear(userId);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('user/:userId')
+  @ApiOperation({ summary: "Get a specific user's bag (admin)" })
+  getForUser(@Param('userId') userId: string) {
+    return this.bagService.getMyBag(userId);
   }
 }

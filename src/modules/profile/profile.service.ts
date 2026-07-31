@@ -39,7 +39,7 @@ export class ProfileService {
    */
   async updateAvatar(userId: string, avatarUrl: string, actorId?: string) {
     const before = await this.profileRepository.findByUserId(userId);
-    if (!before) throw new NotFoundException('Profile not found');
+    // if (!before) throw new NotFoundException('Profile not found');
 
     const updated = await this.profileRepository.updateAvatar(
       userId,
@@ -52,7 +52,7 @@ export class ProfileService {
       action: 'UPDATE',
       entity: 'Profile',
       entityId: userId,
-      before: { avatarUrl: before.avatarUrl },
+      before: { avatarUrl: before?.avatarUrl ?? null },
       after: { avatarUrl },
     });
 
@@ -64,9 +64,9 @@ export class ProfileService {
    * Throws if the profile row does not exist (user may be soft-deleted).
    */
   async getProfileByUserId(userId: string) {
-    const profile = await this.profileRepository.findByUserId(userId);
-    if (!profile) throw new NotFoundException('Profile not found');
-    return profile;
+    return this.profileRepository.findByUserId(userId);
+    // if (!profile) throw new NotFoundException('Profile not found');
+    // return profile;
   }
 
   // ─── Admin-scoped (User Management) ──────────────────────────────

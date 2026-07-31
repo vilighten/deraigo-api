@@ -10,28 +10,27 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UsersService } from './users.service';
-import {
-  AssignRoleDto,
-  CreateUserDto,
-  UpdateUserDto,
-  UpdateUserStatusDto,
-} from './dto/user-management.dto';
-import { QueryUsersDto } from './dto/query-users.dto';
+import { CreateUserDto, UpdateUserDto } from './dto/user-management.dto';
+import { UpdateUserStatusDto } from './dto/update-user-status.dto';
+import { ReplaceRolesDto } from './dto/assign-roles.dto';
+import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
+import { Toggle2faAdminDto } from './dto/toggle-2fa-admin.dto';
 import { BulkActionDto } from './dto/bulk-action.dto';
+import { PermanentDeleteDto } from './dto/permanent-delete.dto';
+import { QueryUsersDto } from './dto/query-users.dto';
 
 /**
  * Admin User Management endpoints.
  *
- * All routes require SUPER_ADMIN or ADMIN (class-level @Roles).
+ * All routes require SUPER_ADMIN or ADMIN.
  * Permanent delete is further restricted to SUPER_ADMIN only.
  *
- * Static paths (export, bulk) are declared before :id routes so NestJS
- * does not treat those segments as a user id parameter.
+ * Static paths (export, bulk) are declared before :id routes.
  */
 @ApiTags('Users (Admin)')
 @ApiBearerAuth('access-token')
@@ -40,97 +39,76 @@ import { BulkActionDto } from './dto/bulk-action.dto';
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
-  // ─── List / Export / Bulk ────────────────────────────────────────
+  // ─── Static routes (must come before :id) ────────────────────────
 
-  /**
-   * Paginated user list with optional search, role, and status filters.
-   */
+  @Get('export')
+  @ApiOperation({ summary: 'Export filtered user list as CSV' })
+  async exportCsv(@Query() query: QueryUsersDto, @Res() res: Response) {
+    const csv = await this.usersService.exportCsv({
+      search: query.search,
+      role: query.role,
+      status: query.status,
+    });
+    res.header('Content-Type', 'text/csv');
+    res.attachment(`users-export-${Date.now()}.csv`);
+    res.send(csv);
+  }
+
+  @Post('bulk')
+  @ApiOperation({
+    summary: 'Bulk suspend / activate / ban / delete / restore',
+  })
+  bulkAction(@Body() dto: BulkActionDto, @CurrentUser('sub') actorId: string) {
+    return this.usersService.bulkAction(dto, actorId);
+  }
+
+  // ─── List / Detail ───────────────────────────────────────────────
+
   @Get()
   @ApiOperation({
-    summary: 'List users - filterable by role/status/search, paginated',
+    summary: 'List users — filterable by role / status / search, paginated',
   })
   findAll(@Query() query: QueryUsersDto) {
     return this.usersService.findAll(query);
   }
 
-  /**
-   * Streams the filtered user list as a downloadable CSV file.
-   * Must be declared before GET :id so "export" is not captured as an id.
-   */
-  @Get('export')
-  @ApiOperation({ summary: 'Export users as CSV' })
-  @Roles('SUPER_ADMIN', 'ADMIN')
-  async export(@Query() query: QueryUsersDto, @Res() res: Response) {
-    const csv = await this.usersService.exportCsv(query);
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', 'attachment; filename=users.csv');
-    res.send(csv);
-  }
-
-  /**
-   * Applies a single action (SUSPEND / ACTIVATE / BAN / DELETE / RESTORE)
-   * to multiple users at once. actorId is recorded in the audit log.
-   */
-  @Post('bulk')
-  @ApiOperation({ summary: 'Bulk action on multiple users' })
-  @Roles('SUPER_ADMIN', 'ADMIN')
-  bulkAction(@Body() dto: BulkActionDto, @CurrentUser('sub') actorId: string) {
-    return this.usersService.bulkAction(dto, actorId);
-  }
-
-  // ─── Create ──────────────────────────────────────────────────────
-
-  /**
-   * Admin-created account. Marks the user ACTIVE and email-verified.
-   * Default role is MEMBER when roleNames is empty.
-   */
-  @Post()
-  @ApiOperation({ summary: 'Create a new user (admin-created account)' })
-  create(@Body() dto: CreateUserDto, @CurrentUser('sub') actorId: string) {
-    return this.usersService.create(dto, actorId);
-  }
-
-  // ─── Single user ─────────────────────────────────────────────────
-
-  /**
-   * Full user detail including profile, addresses, and roles.
-   */
   @Get(':id')
-  @ApiOperation({ summary: 'Get a single user with profile, addresses, roles' })
-  findOne(@Param('id') id: string) {
-    return this.usersService.findById(id);
+  @ApiOperation({ summary: 'Get a single user (account fields + roles)' })
+  findOne(
+    @Param('id') id: string,
+    @Query('includeDeleted') includeDeleted?: string,
+  ) {
+    return this.usersService.findById(id, includeDeleted === 'true');
   }
 
-  /**
-   * Flattened roles + permissions for the given user.
-   * Useful for the admin access-control panel.
-   */
   @Get(':id/access')
-  @ApiOperation({
-    summary: 'Get a flattened list of roles + permissions for a user',
-  })
+  @ApiOperation({ summary: 'Flattened roles + permissions' })
   getAccess(@Param('id') id: string) {
     return this.usersService.getRolesAndPermissions(id);
   }
 
-  /**
-   * Updates core identity fields (email, username, phone, name).
-   * actorId is passed so the audit log records who made the change.
-   */
-  @Put(':id')
-  @ApiOperation({
-    summary: 'Update core identity fields (email, username, phone)',
-  })
-  update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
-    return this.usersService.update(id, dto);
+  // ─── Create / Update ─────────────────────────────────────────────
+
+  @Post()
+  @ApiOperation({ summary: 'Create a new user (account fields only)' })
+  create(@Body() dto: CreateUserDto, @CurrentUser('sub') actorId: string) {
+    return this.usersService.create(dto, actorId);
   }
 
-  /**
-   * Changes user status (ACTIVE, SUSPENDED, BANNED, …).
-   * Optional reason is stored in the audit log.
-   */
+  @Put(':id')
+  @ApiOperation({ summary: 'Update account fields (username / email / phone)' })
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.usersService.update(id, dto, actorId);
+  }
+
+  // ─── Status ──────────────────────────────────────────────────────
+
   @Patch(':id/status')
-  @ApiOperation({ summary: 'Change user status (ACTIVE / SUSPENDED / BANNED)' })
+  @ApiOperation({ summary: 'Change status (ACTIVE / SUSPENDED / BANNED)' })
   updateStatus(
     @Param('id') id: string,
     @Body() dto: UpdateUserStatusDto,
@@ -139,67 +117,94 @@ export class UsersController {
     return this.usersService.updateStatus(id, dto, actorId);
   }
 
+  // ─── Password ────────────────────────────────────────────────────
+
+  @Patch(':id/password')
+  @ApiOperation({
+    summary: 'Admin password reset (invalidates all sessions)',
+  })
+  resetPassword(
+    @Param('id') id: string,
+    @Body() dto: AdminResetPasswordDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.usersService.resetPassword(id, dto, actorId);
+  }
+
+  // ─── 2FA ─────────────────────────────────────────────────────────
+
+  @Patch(':id/2fa')
+  @ApiOperation({ summary: 'Force enable / disable two-factor authentication' })
+  toggleTwoFactor(
+    @Param('id') id: string,
+    @Body() dto: Toggle2faAdminDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.usersService.toggleTwoFactor(id, dto, actorId);
+  }
+
   // ─── Roles ───────────────────────────────────────────────────────
 
-  /**
-   * Lists all roles currently assigned to the user.
-   */
   @Get(':id/roles')
   @ApiOperation({ summary: "List a user's assigned roles" })
   listRoles(@Param('id') id: string) {
     return this.usersService.listRoles(id);
   }
 
-  /**
-   * Assigns a role to the user (idempotent).
-   */
-  @Post(':id/roles')
-  @ApiOperation({ summary: 'Assign a role to a user' })
-  assignRole(@Param('id') id: string, @Body() dto: AssignRoleDto) {
-    return this.usersService.assignRole(id, dto);
+  @Put(':id/roles')
+  @ApiOperation({ summary: "Replace a user's entire role set" })
+  replaceRoles(
+    @Param('id') id: string,
+    @Body() dto: ReplaceRolesDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.usersService.replaceRoles(id, dto, actorId);
   }
 
-  /**
-   * Removes a specific role from the user.
-   */
+  @Post(':id/roles/:roleName')
+  @ApiOperation({ summary: 'Add a single role (keeps existing)' })
+  assignRole(
+    @Param('id') id: string,
+    @Param('roleName') roleName: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.usersService.assignRole(id, roleName, actorId);
+  }
+
   @Delete(':id/roles/:roleName')
-  @ApiOperation({ summary: 'Remove a role from a user' })
-  removeRole(@Param('id') id: string, @Param('roleName') roleName: string) {
-    return this.usersService.removeRole(id, roleName);
+  @ApiOperation({ summary: 'Remove a single role' })
+  removeRole(
+    @Param('id') id: string,
+    @Param('roleName') roleName: string,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.usersService.removeRole(id, roleName, actorId);
   }
 
-  // ─── Soft-delete / Restore / Permanent delete ────────────────────
+  // ─── Soft-delete / Restore / Permanent-delete ────────────────────
 
-  /**
-   * Soft-deletes a user (sets deletedAt + status=DELETED).
-   * Order history and wallet records remain intact.
-   */
   @Delete(':id')
   @ApiOperation({ summary: 'Soft-delete a user' })
   remove(@Param('id') id: string, @CurrentUser('sub') actorId: string) {
-    return this.usersService.softDelete(id, actorId);
+    return this.usersService.remove(id, actorId);
   }
 
-  /**
-   * Permanently deletes a user and related data.
-   * Irreversible — restricted to SUPER_ADMIN only.
-   */
-  @Delete(':id/permanent')
-  @Roles('SUPER_ADMIN')
-  @ApiOperation({ summary: 'Permanently delete a user (irreversible)' })
-  permanentDelete(
-    @Param('id') id: string,
-    @CurrentUser('sub') actorId: string,
-  ) {
-    return this.usersService.permanentDelete(id, actorId);
-  }
-
-  /**
-   * Restores a soft-deleted user back to ACTIVE.
-   */
   @Post(':id/restore')
   @ApiOperation({ summary: 'Restore a soft-deleted user' })
-  restore(@Param('id') id: string) {
-    return this.usersService.restore(id);
+  restore(@Param('id') id: string, @CurrentUser('sub') actorId: string) {
+    return this.usersService.restore(id, actorId);
+  }
+
+  @Roles('SUPER_ADMIN')
+  @Delete(':id/permanent')
+  @ApiOperation({
+    summary: 'Permanently delete a soft-deleted user (Super Admin only)',
+  })
+  permanentDelete(
+    @Param('id') id: string,
+    @Body() dto: PermanentDeleteDto,
+    @CurrentUser('sub') actorId: string,
+  ) {
+    return this.usersService.permanentDelete(id, dto.confirmation, actorId);
   }
 }

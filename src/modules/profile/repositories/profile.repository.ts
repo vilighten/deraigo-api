@@ -55,9 +55,15 @@ export class ProfileRepository extends BaseRepository<
    * Avatar Profile table mein store hota hai.
    */
   async updateAvatar(userId: string, avatarUrl: string) {
-    return this.prisma.profile.update({
+    return this.prisma.profile.upsert({
       where: { userId },
-      data: { avatarUrl },
+      update: { avatarUrl },
+      create: {
+        userId,
+        firstName: '',
+        lastName: '',
+        avatarUrl,
+      },
       select: {
         id: true,
         userId: true,

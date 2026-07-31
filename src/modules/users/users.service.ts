@@ -1,36 +1,34 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { UserStatus } from '../../generated/prisma/client';
 import { hashPassword } from '../../common/utils/hash.util';
-import {
-  flattenProfileFields,
-  flattenRoles,
-} from './interfaces/user-with-relations.interface';
-import { UsersRepository } from './repositories/user.repository';
-import { QueryUsersDto } from './dto/query-users.dto';
-import {
-  AssignRoleDto,
-  CreateUserDto,
-  UpdateUserDto,
-  UpdateUserStatusDto,
-} from './dto/user-management.dto';
-import { BulkActionDto } from './dto/bulk-action.dto';
+import { flattenRoles } from './interfaces/user-roles.interface';
+import { UsersRepository } from './repositories/users.repository';
 import { AuditLogService } from '../audit-logs/audit-log.service';
+import { CreateUserDto, UpdateUserDto } from './dto/user-management.dto';
+import { UpdateUserStatusDto } from './dto/update-user-status.dto';
+import { ReplaceRolesDto } from './dto/assign-roles.dto';
+import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
+import { Toggle2faAdminDto } from './dto/toggle-2fa-admin.dto';
+import { BulkActionDto, BulkAction } from './dto/bulk-action.dto';
+import { QueryUsersDto } from './dto/query-users.dto';
+import { Parser } from 'json2csv';
 
 /**
- * Business-logic layer for User Management (admin portal).
+ * Business-logic layer for Admin User Management.
  *
  * Responsibilities:
- *  - Validation (email/username uniqueness, role existence)
+ *  - Uniqueness validation (username / email)
  *  - Orchestrating repository calls
- *  - Audit logging for every mutating action
+ *  - Audit logging on every mutation
  *  - Bulk operations & CSV export
  *
- * Controllers stay thin; all rules live here.
+ * Profile / Address / Orders / Wallet are handled by their own modules.
  */
 @Injectable()
 export class UsersService {
@@ -39,11 +37,8 @@ export class UsersService {
     private readonly auditLogService: AuditLogService,
   ) {}
 
-  // ─── Queries ─────────────────────────────────────────────────────
+  // ─── Reads ───────────────────────────────────────────────────────
 
-  /**
-   * Paginated admin list with optional search / role / status filters.
-   */
   async findAll(query: QueryUsersDto) {
     return this.usersRepository.findAllForAdmin(
       { search: query.search, role: query.role, status: query.status },
@@ -56,32 +51,27 @@ export class UsersService {
     );
   }
 
-  /**
-   * Full user detail with profile fields flattened for the API response.
-   * Throws if the user does not exist or is soft-deleted.
-   */
-  async findById(id: string) {
-    const user = await this.usersRepository.findDetailById(id);
+  async findById(id: string, includeDeleted = false) {
+    const user = await this.usersRepository.findDetailById(id, includeDeleted);
     if (!user) throw new NotFoundException('User not found');
-    return flattenProfileFields(user);
+    return user;
   }
 
-  /**
-   * Returns the user's assigned roles and derived permissions.
-   */
   async getRolesAndPermissions(id: string) {
     const user = await this.usersRepository.findWithRolesById(id);
     if (!user) throw new NotFoundException('User not found');
     return flattenRoles(user);
   }
 
+  async listRoles(id: string) {
+    await this.findById(id);
+    return this.usersRepository.findRolesForUser(id);
+  }
+
   // ─── Create ──────────────────────────────────────────────────────
 
-  /**
-   * Creates a new user with profile and default/member roles.
-   * Uniqueness checks include soft-deleted rows to prevent collisions on restore.
-   */
   async create(dto: CreateUserDto, actorId?: string) {
+    // Username first (most unique public identifier)
     const [usernameTaken, emailTaken] = await Promise.all([
       this.usersRepository.findByUsername(dto.username, true),
       this.usersRepository.findByEmail(dto.email, true),
@@ -112,12 +102,8 @@ export class UsersService {
     return this.findById(user.id);
   }
 
-  // ─── Update ──────────────────────────────────────────────────────
+  // ─── Update (account fields only) ────────────────────────────────
 
-  /**
-   * Updates core identity fields (email, username, phone) and
-   * profile name fields. Re-checks uniqueness when email/username change.
-   */
   async update(id: string, dto: UpdateUserDto, actorId?: string) {
     const before = await this.findById(id);
 
@@ -138,7 +124,7 @@ export class UsersService {
       }
     }
 
-    await this.usersRepository.updateUserFields(id, {
+    await this.usersRepository.update(id, {
       username: dto.username?.toLowerCase(),
       email: dto.email?.toLowerCase(),
       phone: dto.phone,
@@ -156,10 +142,8 @@ export class UsersService {
     return this.findById(id);
   }
 
-  /**
-   * Changes user status (ACTIVE, SUSPENDED, BANNED, …).
-   * Reason is stored in the audit log for accountability.
-   */
+  // ─── Status ──────────────────────────────────────────────────────
+
   async updateStatus(id: string, dto: UpdateUserStatusDto, actorId?: string) {
     const before = await this.findById(id);
     const updated = await this.usersRepository.updateStatus(id, dto.status);
@@ -176,75 +160,58 @@ export class UsersService {
     return updated;
   }
 
-  // ─── Soft-delete / Restore / Permannt-delete ───────────────────────────────────────
+  // ─── Password (admin reset) ──────────────────────────────────────
 
-  /**
-   * Soft-deletes a user. Order history and wallet records are preserved.
-   */
-  async softDelete(id: string, actorId?: string) {
+  async resetPassword(
+    id: string,
+    dto: AdminResetPasswordDto,
+    actorId?: string,
+  ) {
     await this.findById(id);
-    await this.usersRepository.softDeleteUser(id, actorId);
 
+    const passwordHash = await hashPassword(dto.newPassword);
+    await this.usersRepository.updatePassword(id, passwordHash);
+
+    // tokenVersion++ invalidates all existing JWTs
     await this.auditLogService.log({
       actorId,
-      action: 'DELETE',
+      action: 'PASSWORD_CHANGE',
       entity: 'User',
       entityId: id,
     });
 
-    return { message: 'User deleted successfully' };
+    return {
+      message:
+        'Password reset successfully. All active sessions have been logged out.',
+    };
   }
 
-  async permanentDelete(id: string, actorId?: string) {
-    // Allow permanent delete even if already soft-deleted
-    const exists = await this.usersRepository.existsById(id);
-    if (!exists) throw new NotFoundException('User not found');
+  // ─── 2FA ─────────────────────────────────────────────────────────
 
-    if (actorId && actorId === id) {
-      throw new BadRequestException('You cannot permanently delete yourself');
-    }
-
-    await this.usersRepository.permanentDelete(id);
+  async toggleTwoFactor(id: string, dto: Toggle2faAdminDto, actorId?: string) {
+    await this.findById(id);
+    const updated = await this.usersRepository.setTwoFactor(id, dto.enabled);
 
     await this.auditLogService.log({
       actorId,
-      action: 'DELETE',
+      action: 'UPDATE',
       entity: 'User',
       entityId: id,
-      after: { permanent: true },
+      after: { twoFactorEnabled: dto.enabled },
     });
 
-    return { message: 'User permanently deleted' };
-  }
-
-  /**
-   * Restores a soft-deleted user back to ACTIVE status.
-   */
-  async restore(id: string, actorId?: string) {
-    await this.usersRepository.restore(id);
-
-    await this.auditLogService.log({
-      actorId,
-      action: 'RESTORE',
-      entity: 'User',
-      entityId: id,
-    });
-
-    return { message: 'User restored successfully' };
+    return updated;
   }
 
   // ─── Roles ───────────────────────────────────────────────────────
 
-  /**
-   * Assigns a role to the user (idempotent).
-   * Throws if the role name does not exist in the system.
-   */
-  async assignRole(id: string, dto: AssignRoleDto, actorId?: string) {
+  async assignRole(id: string, roleName: string, actorId?: string) {
     await this.findById(id);
 
-    const role = await this.usersRepository.findRoleByName(dto.roleName);
-    if (!role)
-      throw new BadRequestException(`Role "${dto.roleName}" does not exist`);
+    const role = await this.usersRepository.findRoleByName(roleName);
+    if (!role) {
+      throw new BadRequestException(`Role "${roleName}" does not exist`);
+    }
 
     await this.usersRepository.assignRole(id, role.id);
 
@@ -253,21 +220,19 @@ export class UsersService {
       action: 'ROLE_CHANGE',
       entity: 'User',
       entityId: id,
-      after: { roleAssigned: dto.roleName },
+      after: { roleAssigned: roleName },
     });
 
-    return { message: `Role "${dto.roleName}" assigned successfully` };
+    return { message: `Role "${roleName}" assigned successfully` };
   }
 
-  /**
-   * Removes a specific role from the user.
-   */
   async removeRole(id: string, roleName: string, actorId?: string) {
     await this.findById(id);
 
     const role = await this.usersRepository.findRoleByName(roleName);
-    if (!role)
+    if (!role) {
       throw new BadRequestException(`Role "${roleName}" does not exist`);
+    }
 
     await this.usersRepository.removeRole(id, role.id);
 
@@ -282,91 +247,204 @@ export class UsersService {
     return { message: `Role "${roleName}" removed successfully` };
   }
 
-  /**
-   * Lists all roles currently assigned to the user.
-   */
-  async listRoles(id: string) {
+  async replaceRoles(id: string, dto: ReplaceRolesDto, actorId?: string) {
     await this.findById(id);
-    return this.usersRepository.listRolesForUser(id);
+
+    const roles = await Promise.all(
+      dto.roleNames.map((name) => this.usersRepository.findRoleByName(name)),
+    );
+
+    const missing = dto.roleNames.filter((_, i) => !roles[i]);
+    if (missing.length) {
+      throw new BadRequestException(
+        `Unknown role name(s): ${missing.join(', ')}`,
+      );
+    }
+
+    await this.usersRepository.replaceRoles(
+      id,
+      roles.map((r) => r!.id),
+    );
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'ROLE_CHANGE',
+      entity: 'User',
+      entityId: id,
+      after: { roles: dto.roleNames },
+    });
+
+    return { message: 'Roles updated successfully' };
   }
 
-  // ─── Bulk operations ─────────────────────────────────────────────
+  // ─── Soft-delete / Restore / Permanent-delete ────────────────────
 
-  /**
-   * Applies a single action (SUSPEND / ACTIVATE / BAN / DELETE / RESTORE)
-   * to multiple users in one call.
-   */
+  async remove(id: string, actorId?: string) {
+    await this.findById(id);
+    await this.usersRepository.softDeleteUser(id, actorId);
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'DELETE',
+      entity: 'User',
+      entityId: id,
+    });
+
+    return { message: 'User deleted successfully' };
+  }
+
+  async restore(id: string, actorId?: string) {
+    await this.usersRepository.restore(id);
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'RESTORE',
+      entity: 'User',
+      entityId: id,
+    });
+
+    return { message: 'User restored successfully' };
+  }
+
+  async permanentDelete(
+    id: string,
+    confirmation: string | undefined,
+    actorId?: string,
+  ) {
+    if (confirmation !== 'DELETE') {
+      throw new ForbiddenException(
+        'You must type "DELETE" to confirm permanent deletion',
+      );
+    }
+
+    const user = await this.usersRepository.findDetailById(id, true);
+    if (!user) throw new NotFoundException('User not found');
+
+    if (user.deletedAt === null) {
+      throw new BadRequestException(
+        'User must be soft-deleted before permanent deletion',
+      );
+    }
+
+    if (actorId && actorId === id) {
+      throw new BadRequestException('You cannot permanently delete yourself');
+    }
+
+    await this.usersRepository.permanentDelete(id);
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'DELETE',
+      entity: 'User',
+      entityId: id,
+      after: { permanent: true, email: user.email, username: user.username },
+    });
+
+    return { message: 'User permanently deleted' };
+  }
+
+  // ─── Bulk ────────────────────────────────────────────────────────
+
   async bulkAction(dto: BulkActionDto, actorId?: string) {
-    const { ids, action, reason } = dto;
-
-    const statusMap: Record<string, UserStatus> = {
-      SUSPEND: UserStatus.SUSPENDED,
-      ACTIVATE: UserStatus.ACTIVE,
-      BAN: UserStatus.BANNED,
-      DELETE: UserStatus.DELETED,
-      RESTORE: UserStatus.ACTIVE,
+    const results: {
+      succeeded: string[];
+      failed: Array<{ id: string; reason: string }>;
+    } = {
+      succeeded: [],
+      failed: [],
     };
 
-    if (action === 'DELETE') {
-      await this.usersRepository.bulkSoftDelete(ids, actorId);
-    } else if (action === 'RESTORE') {
-      await this.usersRepository.bulkRestore(ids);
-    } else {
-      const status = statusMap[action];
-      if (!status) {
-        throw new BadRequestException(`Unknown bulk action: ${action}`);
+    for (const userId of dto.ids) {
+      try {
+        const exists = await this.usersRepository.findDetailById(userId, true);
+        if (!exists) {
+          results.failed.push({ id: userId, reason: 'User not found' });
+          continue;
+        }
+
+        switch (dto.action) {
+          case BulkAction.SUSPEND:
+            await this.usersRepository.updateStatus(
+              userId,
+              UserStatus.SUSPENDED,
+            );
+            break;
+          case BulkAction.ACTIVATE:
+            await this.usersRepository.updateStatus(userId, UserStatus.ACTIVE);
+            break;
+          case BulkAction.BAN:
+            await this.usersRepository.updateStatus(userId, UserStatus.BANNED);
+            break;
+          case BulkAction.DELETE:
+            await this.usersRepository.softDeleteUser(userId, actorId);
+            break;
+          case BulkAction.RESTORE:
+            await this.usersRepository.restore(userId);
+            break;
+        }
+        results.succeeded.push(userId);
+      } catch (error) {
+        results.failed.push({
+          id: userId,
+          reason: error instanceof Error ? error.message : 'Unknown error',
+        });
       }
-      await this.usersRepository.bulkUpdateStatus(ids, status);
     }
 
     await this.auditLogService.log({
       actorId,
       action: 'UPDATE',
       entity: 'User',
-      after: { ids, action, reason },
+      after: {
+        bulkAction: dto.action,
+        reason: dto.reason,
+        succeededIds: results.succeeded,
+        failedIds: results.failed.map((f) => f.id),
+      },
     });
 
-    return { message: `Bulk ${action} applied to ${ids.length} users` };
+    return {
+      message: `${results.succeeded.length} succeeded, ${results.failed.length} failed`,
+      succeeded: results.succeeded.length,
+      failed: results.failed.length,
+      failedDetails: results.failed,
+    };
   }
 
   // ─── Export ──────────────────────────────────────────────────────
 
-  /**
-   * Exports the filtered user list as a CSV string (max 10 000 rows).
-   * Used by the admin "Export" button.
-   */
-  async exportCsv(query: QueryUsersDto): Promise<string> {
+  async exportCsv(filters: {
+    search?: string;
+    role?: string;
+    status?: string;
+  }): Promise<string> {
     const result = await this.usersRepository.findAllForAdmin(
-      { search: query.search, role: query.role, status: query.status },
-      {
-        page: 1,
-        limit: 10000,
-        sortBy: query.sortBy,
-        sortOrder: query.sortOrder,
-      },
+      filters as never,
+      { page: 1, limit: 10000 },
     );
 
-    const header =
-      'ID,Email,Username,First Name,Last Name,Status,Roles,Created At\n';
+    const rows = result.data.map((u: any) => ({
+      id: u.id,
+      username: u.username ?? '',
+      email: u.email,
+      phone: u.phone ?? '',
+      status: u.status,
+      roles: u.userRoles.map((ur: any) => ur.role.name).join(', '),
+      createdAt: u.createdAt.toISOString(),
+    }));
 
-    const rows = result.data.map((u: any) => {
-      const firstName = u.profile?.firstName ?? '';
-      const lastName = u.profile?.lastName ?? '';
-      const roles = u.userRoles?.map((ur: any) => ur.role.name).join('|') ?? '';
-      return [
-        u.id,
-        u.email,
-        u.username ?? '',
-        firstName,
-        lastName,
-        u.status,
-        roles,
-        u.createdAt.toISOString(),
-      ]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(',');
+    const parser = new Parser({
+      fields: [
+        'id',
+        'username',
+        'email',
+        'phone',
+        'status',
+        'roles',
+        'createdAt',
+      ],
     });
 
-    return header + rows.join('\n');
+    return parser.parse(rows);
   }
 }

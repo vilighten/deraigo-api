@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags, ApiOperation } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -42,5 +42,12 @@ export class ReviewsController {
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.reviewsService.remove(id);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('user/:userId')
+  @ApiOperation({ summary: "List a specific user's reviews (admin)" })
+  findByUser(@Param('userId') userId: string) {
+    return this.reviewsService.findByUser(userId);
   }
 }
