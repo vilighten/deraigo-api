@@ -19,7 +19,7 @@ export class UpdateProfileDto {
   @IsString()
   @IsNotEmpty()
   @IsUrl()
-  avatarUrl!: string;
+  avatarUrl?: string;
 
   @ApiPropertyOptional({ example: 'Jane' })
   @IsOptional()

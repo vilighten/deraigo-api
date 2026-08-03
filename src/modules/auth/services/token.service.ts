@@ -25,8 +25,10 @@ export class TokenService {
     roles: string[];
     permissions: string[];
     sessionId: string;
+    rememberMe?: boolean;
   }): Promise<TokenPair & { refreshTokenId: string }> {
     const refreshTokenId = uuidv4();
+    const rememberMe = params.rememberMe ?? false;
 
     const accessPayload: AccessTokenPayload = {
       sub: params.userId,
@@ -53,8 +55,10 @@ export class TokenService {
 
     const refreshSecret =
       this.configService.getOrThrow<string>('jwt.refresh.secret');
-    const refreshExpires = this.configService.getOrThrow<string>(
-      'jwt.refresh.expires',
+    const refreshExpires = (
+      rememberMe
+        ? this.configService.getOrThrow<string>('jwt.refresh.rememberMeExpires')
+        : this.configService.getOrThrow<string>('jwt.refresh.expires')
     ) as never;
 
     const [accessToken, refreshToken] = await Promise.all([
@@ -74,6 +78,7 @@ export class TokenService {
       accessTokenExpiresIn: accessExpires,
       refreshTokenExpiresIn: refreshExpires,
       refreshTokenId,
+      rememberMe,
     };
   }
 
@@ -127,26 +132,39 @@ export class TokenService {
    * "2FA OTP verified" during login, so the OTP-verification step doesn't
    * need to re-accept the raw password.
    */
-  async generateLoginChallengeToken(userId: string): Promise<string> {
+  async generateLoginChallengeToken(
+    userId: string,
+    rememberMe: boolean = false,
+  ): Promise<string> {
     const secret = this.configService.getOrThrow<string>('jwt.register.secret');
 
     return this.jwtService.signAsync(
-      { sub: userId, type: 'login_challenge' },
+      { sub: userId, rememberMe, type: 'login_challenge' },
       { secret, expiresIn: '5m' },
     );
   }
 
-  async verifyLoginChallengeToken(token: string): Promise<{ sub: string }> {
+  async verifyLoginChallengeToken(
+    token: string,
+  ): Promise<{ sub: string; rememberMe: boolean }> {
     try {
       const secret = this.configService.getOrThrow<string>(
         'jwt.register.secret',
       );
-      return await this.jwtService.verifyAsync<{ sub: string; type: string }>(
-        token,
-        {
-          secret,
-        },
-      );
+      const payload = await this.jwtService.verifyAsync<{
+        sub: string;
+        rememberMe?: boolean;
+        type: string;
+      }>(token, {
+        secret,
+      });
+      if (payload.type !== 'login_challenge') {
+        throw new UnauthorizedException('Invalid login challenge token');
+      }
+      return {
+        sub: payload.sub,
+        rememberMe: payload.rememberMe ?? false,
+      };
     } catch {
       throw new UnauthorizedException(
         'Login session expired. Please log in again.',
@@ -154,10 +172,10 @@ export class TokenService {
     }
   }
 
-  getRefreshTokenExpiryDate(): Date {
-    const expiresIn = this.configService.getOrThrow<string>(
-      'jwt.refresh.expires',
-    ) as never;
-    return new Date(Date.now() + parseDurationToMs(expiresIn));
+  getRefreshTokenExpiryDate(rememberMe = false): Date {
+    const duration = rememberMe
+      ? this.configService.getOrThrow<string>('jwt.refresh.rememberMeExpires')
+      : this.configService.getOrThrow<string>('jwt.refresh.expires');
+    return new Date(Date.now() + parseDurationToMs(String(duration)));
   }
 }

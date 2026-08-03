@@ -11,6 +11,7 @@ export function setAuthCookies(
     refreshToken: string;
     refreshTokenExpiresIn: string;
   },
+  rememberMe = false,
 ): void {
   const secure = configService.get<boolean>('cookie.secure') ?? false;
   const sameSite = (configService.get<string>('cookie.sameSite') ?? 'lax') as
@@ -36,7 +37,9 @@ export function setAuthCookies(
     secure,
     sameSite,
     domain,
-    maxAge: parseDurationToMs(tokens.refreshTokenExpiresIn),
+    ...(rememberMe
+      ? { maxAge: parseDurationToMs(tokens.refreshTokenExpiresIn) }
+      : {}),
     path: '/',
   });
 }

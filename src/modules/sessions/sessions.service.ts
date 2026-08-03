@@ -1,11 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { SessionsRepository } from './repositories/sessions.repository';
 import { QuerySessionsDto } from './dto/query-sessions.dto';
 import { RevokeSessionDto } from './dto/revoke-session.dto';
+import { NotificationsGateway } from '../notifications/notifications.gateway';
 
 @Injectable()
 export class SessionsService {
-  constructor(private readonly sessionsRepository: SessionsRepository) {}
+  private readonly logger = new Logger(SessionsService.name);
+
+  constructor(
+    private readonly sessionsRepository: SessionsRepository,
+    private readonly notificationsGateway: NotificationsGateway,
+  ) {}
 
   async findAll(query: QuerySessionsDto) {
     return this.sessionsRepository.findAllPaginated(
@@ -26,6 +32,16 @@ export class SessionsService {
       id,
       dto.reason ?? 'Revoked by admin',
     );
+
+    // Instant logout for that exact device - doesn't wait for the next
+    // failing API call or access-token expiry.
+    try {
+      this.notificationsGateway.forceLogoutSession(id);
+    } catch (err) {
+      this.logger.warn(
+        `forceLogoutSession failed for session ${id}: ${(err as Error).message}`,
+      );
+    }
     return { message: 'Session revoked successfully' };
   }
 
@@ -34,6 +50,13 @@ export class SessionsService {
       userId,
       dto.reason ?? 'Revoked by admin',
     );
+    try {
+      this.notificationsGateway.forceLogoutAllSessionsForUser(userId);
+    } catch (err) {
+      this.logger.warn(
+        `forceLogoutAllSessionsForUser failed for user ${userId}: ${(err as Error).message}`,
+      );
+    }
     return { message: 'All sessions revoked for this user' };
   }
 }

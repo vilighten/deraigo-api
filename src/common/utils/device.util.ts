@@ -1,5 +1,6 @@
 import { UAParser } from 'ua-parser-js';
 import { Request } from 'express';
+import geoip from 'geoip-lite';
 import { DeviceType } from '../../generated/prisma/client';
 
 export interface ParsedDeviceInfo {
@@ -11,6 +12,8 @@ export interface ParsedDeviceInfo {
   platform: string | null;
   userAgent: string | null;
   ipAddress: string | null;
+  country: string | null;
+  city: string | null;
 }
 
 /**
@@ -32,6 +35,8 @@ export function extractDeviceInfo(request: Request): ParsedDeviceInfo {
     request.ip ??
     null;
 
+  const geo = ipAddress ? geoip.lookup(ipAddress) : null;
+
   return {
     deviceName:
       deviceParts.length > 0
@@ -48,5 +53,7 @@ export function extractDeviceInfo(request: Request): ParsedDeviceInfo {
     platform: result.cpu.architecture ?? null,
     userAgent,
     ipAddress,
+    country: geo?.country ?? null,
+    city: geo?.city ?? null,
   };
 }

@@ -53,6 +53,7 @@ export default () => ({
     refresh: {
       secret: process.env.JWT_REFRESH_SECRET,
       expires: process.env.JWT_REFRESH_EXPIRES,
+      rememberMeExpires: process.env.JWT_REFRESH_REMEMBER_ME_EXPIRES,
     },
 
     register: {

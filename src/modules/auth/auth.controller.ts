@@ -116,11 +116,16 @@ export class AuthController {
     const result = await this.authService.login(dto, extractDeviceInfo(req));
 
     if (!result.requiresTwoFactor && result.tokens) {
-      setAuthCookies(res, this.configService, {
-        accessToken: result.tokens.accessToken,
-        refreshToken: result.tokens.refreshToken,
-        refreshTokenExpiresIn: result.tokens.refreshTokenExpiresIn,
-      });
+      setAuthCookies(
+        res,
+        this.configService,
+        {
+          accessToken: result.tokens.accessToken,
+          refreshToken: result.tokens.refreshToken,
+          refreshTokenExpiresIn: result.tokens.refreshTokenExpiresIn,
+        },
+        result.tokens.rememberMe,
+      );
     }
 
     // Never send raw tokens to the client - cookies already carry them.
@@ -210,6 +215,22 @@ export class AuthController {
   @Post('logout-all')
   logoutAll(@CurrentUser('sub') userId: string) {
     return this.authService.logout(userId, undefined, true);
+  }
+
+  // ==========================================================
+  // Clear Session (public - for forced/expired session cleanup)
+  // ==========================================================
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('clear-session')
+  @ApiOperation({
+    summary:
+      'Clear auth cookies after a forced/expired session (no auth required)',
+  })
+  clearSession(@Res({ passthrough: true }) res: Response) {
+    clearAuthCookies(res, this.configService);
+    return { message: 'Session cleared' };
   }
 
   // ==========================================================

@@ -171,6 +171,10 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsNotEmpty()
+  JWT_REFRESH_REMEMBER_ME_EXPIRES!: string;
+
+  @IsString()
+  @IsNotEmpty()
   JWT_PASSWORD_RESET_SECRET!: string;
 
   @IsString()

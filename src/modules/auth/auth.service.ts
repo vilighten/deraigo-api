@@ -26,18 +26,18 @@ import {
 import { ParsedDeviceInfo } from '../../common/utils/device.util';
 
 import {
-  AUTH_ERROR_MESSAGES,
-  OTP_PURPOSE,
-  OTP_PURPOSE_LABELS,
-} from './constants/auth.constants';
-
-import {
   AuthRepository,
   flattenUserAccess,
 } from './repositories/auth.repository';
 
 import { OtpService } from './services/otp.service';
 import { TokenService } from './services/token.service';
+
+import {
+  AUTH_ERROR_MESSAGES,
+  OTP_PURPOSE,
+  OTP_PURPOSE_LABELS,
+} from './constants/auth.constants';
 
 import { RegisterInitiateDto } from './dto/register-initiate.dto';
 import { VerifyRegistrationOtpDto } from './dto/verify-registration-otp.dto';
@@ -264,6 +264,8 @@ export class AuthService {
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.INVALID_CREDENTIALS);
     }
 
+    const rememberMe = dto.rememberMe ?? false;
+
     // ---- 2FA required: issue a short-lived challenge token, send OTP ----
     if (user.twoFactorEnabled) {
       const otp = await this.otpService.issueOtp(
@@ -286,12 +288,15 @@ export class AuthService {
       );
 
       const loginChallengeToken =
-        await this.tokenService.generateLoginChallengeToken(user.id);
+        await this.tokenService.generateLoginChallengeToken(
+          user.id,
+          rememberMe,
+        );
       return { requiresTwoFactor: true, loginChallengeToken };
     }
 
     // ---- No 2FA: issue tokens immediately ----
-    const tokens = await this.completeLogin(user.id, device);
+    const tokens = await this.completeLogin(user.id, device, rememberMe);
 
     return {
       requiresTwoFactor: false,
@@ -311,9 +316,8 @@ export class AuthService {
     dto: LoginVerifyOtpDto,
     device: ParsedDeviceInfo,
   ): Promise<LoginResult> {
-    const { sub: userId } = await this.tokenService.verifyLoginChallengeToken(
-      dto.loginToken,
-    );
+    const { sub: userId, rememberMe } =
+      await this.tokenService.verifyLoginChallengeToken(dto.loginToken);
 
     const user = await this.authRepository.findById(userId);
     if (!user) {
@@ -327,7 +331,7 @@ export class AuthService {
       OtpStatus.VERIFIED,
     );
 
-    const tokens = await this.completeLogin(user.id, device);
+    const tokens = await this.completeLogin(user.id, device, rememberMe);
 
     return {
       requiresTwoFactor: false,
@@ -356,19 +360,21 @@ export class AuthService {
   private async completeLogin(
     userId: string,
     device: ParsedDeviceInfo,
+    rememberMe: boolean,
   ): Promise<TokenPair> {
     const userWithRoles = await this.authRepository.findByIdWithRoles(userId);
     if (!userWithRoles)
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.INVALID_CREDENTIALS);
 
     const { roles, permissions } = flattenUserAccess(userWithRoles);
-    const expiresAt = this.tokenService.getRefreshTokenExpiryDate();
+    const expiresAt = this.tokenService.getRefreshTokenExpiryDate(rememberMe);
 
     const session = await this.authRepository.createSession({
       userId,
       refreshTokenHash: 'pending',
       device,
       expiresAt,
+      rememberMe,
     });
 
     const tokenResult = await this.tokenService.generateTokenPair({
@@ -419,6 +425,7 @@ export class AuthService {
       refreshToken: tokenResult.refreshToken,
       accessTokenExpiresIn: tokenResult.accessTokenExpiresIn,
       refreshTokenExpiresIn: tokenResult.refreshTokenExpiresIn,
+      rememberMe,
     };
   }
 
@@ -511,6 +518,7 @@ export class AuthService {
       refreshToken: tokenResult.refreshToken,
       accessTokenExpiresIn: tokenResult.accessTokenExpiresIn,
       refreshTokenExpiresIn: tokenResult.refreshTokenExpiresIn,
+      rememberMe: session.rememberMe,
     };
   }
 
@@ -558,6 +566,13 @@ export class AuthService {
       twoFactorEnabled: userWithRoles.twoFactorEnabled,
       roles,
       permissions,
+      profile: userWithRoles.profile
+        ? {
+            firstName: userWithRoles.profile.firstName,
+            lastName: userWithRoles.profile.lastName,
+            avatarUrl: userWithRoles.profile.avatarUrl,
+          }
+        : null,
     };
   }
 

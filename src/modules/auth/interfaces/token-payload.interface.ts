@@ -26,4 +26,5 @@ export interface TokenPair {
   refreshToken: string;
   accessTokenExpiresIn: string;
   refreshTokenExpiresIn: string;
+  rememberMe: boolean;
 }

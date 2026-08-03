@@ -229,6 +229,7 @@ export class AuthRepository {
     refreshTokenHash: string;
     device: ParsedDeviceInfo;
     expiresAt: Date;
+    rememberMe?: boolean;
     loginSurface?: LoginSurface;
     loginMethod?: LoginMethod;
   }) {
@@ -245,6 +246,7 @@ export class AuthRepository {
         userAgent: params.device.userAgent,
         ipAddress: params.device.ipAddress,
         expiresAt: params.expiresAt,
+        rememberMe: params.rememberMe ?? false,
         loginSurface: params.loginSurface ?? LoginSurface.CLIENT,
         loginMethod: params.loginMethod ?? LoginMethod.PASSWORD,
       },

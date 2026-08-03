@@ -54,6 +54,22 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('User is not active or does not exist');
     }
 
+    // Critical: without this check, revoking a session only blocks future
+    // refresh calls - the existing access token stays valid for up to 15
+    // more minutes. Checking here makes revocation take effect on the very
+    // next API call, not just after the access token naturally expires.
+
+    if (payload.sessionId) {
+      const session = await this.prisma.session.findFirst({
+        where: { id: payload.sessionId },
+        select: { revoked: true, expiresAt: true },
+      });
+
+      if (!session || session.revoked || session.expiresAt < new Date()) {
+        throw new UnauthorizedException('Session has been revoked');
+      }
+    }
+
     return {
       sub: payload.sub,
       username: payload.username,
