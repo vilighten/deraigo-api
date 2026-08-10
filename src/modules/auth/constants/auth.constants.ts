@@ -16,8 +16,6 @@ export const OTP_PURPOSE_LABELS: Record<OtpPurposeType, string> = {
   ENABLE_2FA: 'two-factor authentication setup',
 };
 
-export const DEFAULT_ROLE_NAME = 'MEMBER';
-
 export const AUTH_ERROR_MESSAGES = {
   EMAIL_ALREADY_REGISTERED: 'Email already registered',
   EMAIL_NOT_FOUND: 'No account found with this email',

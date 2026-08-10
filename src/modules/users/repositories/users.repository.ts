@@ -7,6 +7,7 @@ import {
   userWithRolesInclude,
   UserWithRoles,
 } from '../interfaces/user-roles.interface';
+import { UserListType } from '../dto/query-users.dto';
 
 /**
  * Data-access layer for the User model.
@@ -22,20 +23,41 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
   // ─── Reads ───────────────────────────────────────────────────────
 
   async findAllForAdmin(
-    filters: { search?: string; role?: string; status?: UserStatus },
+    filters: {
+      search?: string;
+      role?: string;
+      status?: UserStatus;
+      type?: UserListType;
+    },
     pagination: PaginationParams,
   ) {
+    const type = filters.type ?? UserListType.ALL;
+
+    const typeWhere: Prisma.UserWhereInput =
+      type === UserListType.CUSTOMER
+        ? { userRoles: { none: {} } }
+        : type === UserListType.MEMBER
+          ? {
+              userMemberships: {
+                some: { status: { in: ['ACTIVE', 'PENDING'] } },
+              },
+            }
+          : type === UserListType.STAFF
+            ? { userRoles: { some: {} } }
+            : {};
+
     const where: Prisma.UserWhereInput = {
-      ...(filters.status === 'DELETED' ? {} : { deletedAt: null }),
+      ...(filters.status === UserStatus.DELETED ? {} : { deletedAt: null }),
       ...(filters.status ? { status: filters.status } : {}),
       ...(filters.role
         ? { userRoles: { some: { role: { name: filters.role } } } }
         : {}),
+      ...typeWhere,
       ...(filters.search
         ? {
             OR: [
-              { username: { contains: filters.search, mode: 'insensitive' } },
               { email: { contains: filters.search, mode: 'insensitive' } },
+              { username: { contains: filters.search, mode: 'insensitive' } },
               { phone: { contains: filters.search, mode: 'insensitive' } },
             ],
           }
@@ -44,10 +66,21 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
 
     return this.paginate(pagination, where, {
       userRoles: { include: { role: true } },
-      // Read-only display join - Profile stays out of every write path
-      // (create/update DTOs), this is purely so the admin table can show
-      // a name/avatar instead of a bare email.
       profile: { select: { firstName: true, lastName: true, avatarUrl: true } },
+      userMemberships: {
+        where: { status: { in: ['ACTIVE', 'PENDING'] } },
+        take: 1,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          memberId: true,
+          status: true,
+          startDate: true,
+          endDate: true,
+          rewardPoints: true,
+          plan: { select: { id: true, name: true, price: true } },
+        },
+      },
     });
   }
 
@@ -57,7 +90,17 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
   ): Promise<User | null> {
     return this.prisma.user.findFirst({
       where: { id, ...(includeDeleted ? {} : { deletedAt: null }) },
-      include: { userRoles: { include: { role: true } } },
+      include: {
+        userRoles: { include: { role: true } },
+        profile: {
+          select: { firstName: true, lastName: true, avatarUrl: true },
+        },
+        userMemberships: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          include: { plan: { select: { id: true, name: true, price: true } } },
+        },
+      },
     });
   }
 
@@ -76,18 +119,6 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
     });
   }
 
-  async findByUsername(
-    username: string,
-    includeDeleted = false,
-  ): Promise<User | null> {
-    return this.prisma.user.findFirst({
-      where: {
-        username: username.toLowerCase(),
-        ...(includeDeleted ? {} : { deletedAt: null }),
-      },
-    });
-  }
-
   async findByEmail(
     email: string,
     includeDeleted = false,
@@ -95,6 +126,18 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
     return this.prisma.user.findFirst({
       where: {
         email: email.toLowerCase(),
+        ...(includeDeleted ? {} : { deletedAt: null }),
+      },
+    });
+  }
+
+  async findByUsername(
+    username: string,
+    includeDeleted = false,
+  ): Promise<User | null> {
+    return this.prisma.user.findFirst({
+      where: {
+        username: username.toLowerCase(),
         ...(includeDeleted ? {} : { deletedAt: null }),
       },
     });
@@ -108,15 +151,16 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
     return !!row;
   }
 
-  // ─── Create ──────────────────────────────────────────────────────
+  // ─── Create (staff / admin-created accounts) ─────────────────────
 
   /**
-   * Creates User + role assignments only.
-   * Profile is created later via Profile module.
+   * Creates User + optional role assignments.
+   * Empty roleNames = customer account (no staff access).
+   * Never assign a fake "MEMBER" / "CUSTOMER" role — membership is separate.
    */
   async createWithRoles(params: {
-    username: string;
     email: string;
+    username: string;
     phone?: string;
     passwordHash: string;
     roleNames: string[];
@@ -125,8 +169,8 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
     return this.prisma.executeInTransaction(async (tx) => {
       const user = await tx.user.create({
         data: {
-          username: params.username.toLowerCase(),
           email: params.email.toLowerCase(),
+          username: params.username.toLowerCase(),
           phone: params.phone,
           password: params.passwordHash,
           status: UserStatus.ACTIVE,
@@ -136,17 +180,19 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
         },
       });
 
-      const roles = await tx.role.findMany({
-        where: { name: { in: params.roleNames } },
-      });
-
-      if (roles.length) {
-        await tx.userRole.createMany({
-          data: roles.map((role) => ({
-            userId: user.id,
-            roleId: role.id,
-          })),
+      if (params.roleNames.length) {
+        const roles = await tx.role.findMany({
+          where: { name: { in: params.roleNames } },
         });
+
+        if (roles.length) {
+          await tx.userRole.createMany({
+            data: roles.map((role) => ({
+              userId: user.id,
+              roleId: role.id,
+            })),
+          });
+        }
       }
 
       return user;

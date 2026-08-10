@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import * as ExcelJS from 'exceljs';
 import { UserStatus } from '../../generated/prisma/client';
 import { hashPassword } from '../../common/utils/hash.util';
 import { flattenRoles } from './interfaces/user-roles.interface';
@@ -16,8 +17,7 @@ import { ReplaceRolesDto } from './dto/assign-roles.dto';
 import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
 import { Toggle2faAdminDto } from './dto/toggle-2fa-admin.dto';
 import { BulkActionDto, BulkAction } from './dto/bulk-action.dto';
-import { QueryUsersDto } from './dto/query-users.dto';
-import { Parser } from 'json2csv';
+import { QueryUsersDto, UserListType } from './dto/query-users.dto';
 
 /**
  * Business-logic layer for Admin User Management.
@@ -41,7 +41,12 @@ export class UsersService {
 
   async findAll(query: QueryUsersDto) {
     return this.usersRepository.findAllForAdmin(
-      { search: query.search, role: query.role, status: query.status },
+      {
+        search: query.search,
+        role: query.role,
+        status: query.status,
+        type: query.type ?? UserListType.ALL,
+      },
       {
         page: query.page,
         limit: query.limit,
@@ -70,24 +75,29 @@ export class UsersService {
 
   // ─── Create ──────────────────────────────────────────────────────
 
+  /**
+   * Admin-created account.
+   * - roleNames empty / omitted → customer (store user)
+   * - roleNames provided → staff
+   * Never auto-assign MEMBER role; Insider = UserMembership module.
+   */
   async create(dto: CreateUserDto, actorId?: string) {
-    // Username first (most unique public identifier)
-    const [usernameTaken, emailTaken] = await Promise.all([
-      this.usersRepository.findByUsername(dto.username, true),
+    const [emailTaken, usernameTaken] = await Promise.all([
       this.usersRepository.findByEmail(dto.email, true),
+      this.usersRepository.findByUsername(dto.username, true),
     ]);
 
-    if (usernameTaken) throw new ConflictException('Username already taken');
     if (emailTaken) throw new ConflictException('Email already registered');
+    if (usernameTaken) throw new ConflictException('Username already taken');
 
     const passwordHash = await hashPassword(dto.password);
 
     const user = await this.usersRepository.createWithRoles({
-      username: dto.username,
       email: dto.email,
+      username: dto.username,
       phone: dto.phone,
       passwordHash,
-      roleNames: dto.roleNames?.length ? dto.roleNames : ['MEMBER'],
+      roleNames: dto.roleNames ?? [],
       createdById: actorId,
     });
 
@@ -96,7 +106,11 @@ export class UsersService {
       action: 'CREATE',
       entity: 'User',
       entityId: user.id,
-      after: { username: user.username, email: user.email },
+      after: {
+        email: user.email,
+        username: user.username,
+        roles: dto.roleNames ?? [],
+      },
     });
 
     return this.findById(user.id);
@@ -106,6 +120,13 @@ export class UsersService {
 
   async update(id: string, dto: UpdateUserDto, actorId?: string) {
     const before = await this.findById(id);
+
+    if (dto.email) {
+      const existing = await this.usersRepository.findByEmail(dto.email, true);
+      if (existing && existing.id !== id) {
+        throw new ConflictException('Email already registered');
+      }
+    }
 
     if (dto.username) {
       const existing = await this.usersRepository.findByUsername(
@@ -117,16 +138,9 @@ export class UsersService {
       }
     }
 
-    if (dto.email) {
-      const existing = await this.usersRepository.findByEmail(dto.email, true);
-      if (existing && existing.id !== id) {
-        throw new ConflictException('Email already registered');
-      }
-    }
-
     await this.usersRepository.update(id, {
-      username: dto.username?.toLowerCase(),
       email: dto.email?.toLowerCase(),
+      username: dto.username?.toLowerCase(),
       phone: dto.phone,
     });
 
@@ -135,7 +149,7 @@ export class UsersService {
       action: 'UPDATE',
       entity: 'User',
       entityId: id,
-      before: { username: before.username, email: before.email },
+      before: { email: before.email, username: before.username },
       after: dto,
     });
 
@@ -417,34 +431,58 @@ export class UsersService {
     search?: string;
     role?: string;
     status?: string;
-  }): Promise<string> {
+    type?: UserListType;
+  }): Promise<Buffer> {
     const result = await this.usersRepository.findAllForAdmin(
-      filters as never,
+      {
+        search: filters.search,
+        role: filters.role,
+        status: filters.status as UserStatus | undefined,
+        type: filters.type ?? UserListType.ALL,
+      },
       { page: 1, limit: 10000 },
     );
 
-    const rows = result.data.map((u: any) => ({
-      id: u.id,
-      username: u.username ?? '',
-      email: u.email,
-      phone: u.phone ?? '',
-      status: u.status,
-      roles: u.userRoles.map((ur: any) => ur.role.name).join(', '),
-      createdAt: u.createdAt.toISOString(),
-    }));
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Users');
 
-    const parser = new Parser({
-      fields: [
-        'id',
-        'username',
-        'email',
-        'phone',
-        'status',
-        'roles',
-        'createdAt',
-      ],
-    });
+    sheet.columns = [
+      { header: 'ID', key: 'id', width: 24 },
+      { header: 'Email', key: 'email', width: 28 },
+      { header: 'Username', key: 'username', width: 20 },
+      { header: 'Phone', key: 'phone', width: 16 },
+      { header: 'Status', key: 'status', width: 12 },
+      { header: 'Roles', key: 'roles', width: 24 },
+      { header: 'Member ID', key: 'memberId', width: 16 },
+      { header: 'Membership', key: 'membership', width: 16 },
+      { header: 'Plan', key: 'plan', width: 18 },
+      { header: 'Created At', key: 'createdAt', width: 20 },
+    ];
 
-    return parser.parse(rows);
+    sheet.getRow(1).font = { bold: true };
+    sheet.getRow(1).fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FFE5E7EB' },
+    };
+
+    for (const u of result.data as any[]) {
+      const m = u.userMemberships?.[0];
+      sheet.addRow({
+        id: u.id,
+        email: u.email,
+        username: u.username ?? '',
+        phone: u.phone ?? '',
+        status: u.status,
+        roles: u.userRoles.map((ur: any) => ur.role.name).join(', '),
+        memberId: m?.memberId ?? '',
+        membership: m?.status ?? '',
+        plan: m?.plan?.name ?? '',
+        createdAt: u.createdAt.toISOString(),
+      });
+    }
+
+    const csvBuffer = await workbook.csv.writeBuffer({ sheetName: 'Users' });
+    return Buffer.from(csvBuffer);
   }
 }

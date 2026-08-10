@@ -44,14 +44,15 @@ export class UsersController {
   @Get('export')
   @ApiOperation({ summary: 'Export filtered user list as CSV' })
   async exportCsv(@Query() query: QueryUsersDto, @Res() res: Response) {
-    const csv = await this.usersService.exportCsv({
+    const buffer = await this.usersService.exportCsv({
       search: query.search,
       role: query.role,
       status: query.status,
+      type: query.type,
     });
     res.header('Content-Type', 'text/csv');
     res.attachment(`users-export-${Date.now()}.csv`);
-    res.send(csv);
+    res.send(buffer);
   }
 
   @Post('bulk')
@@ -96,7 +97,9 @@ export class UsersController {
   }
 
   @Put(':id')
-  @ApiOperation({ summary: 'Update account fields (username / email / phone)' })
+  @ApiOperation({
+    summary: 'Update account fields (email/ username / phone)',
+  })
   update(
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
@@ -117,7 +120,7 @@ export class UsersController {
     return this.usersService.updateStatus(id, dto, actorId);
   }
 
-  // ─── Password ────────────────────────────────────────────────────
+  // ─── Password / 2FA ────────────────────────────────────────────────────
 
   @Patch(':id/password')
   @ApiOperation({
@@ -130,8 +133,6 @@ export class UsersController {
   ) {
     return this.usersService.resetPassword(id, dto, actorId);
   }
-
-  // ─── 2FA ─────────────────────────────────────────────────────────
 
   @Patch(':id/2fa')
   @ApiOperation({ summary: 'Force enable / disable two-factor authentication' })

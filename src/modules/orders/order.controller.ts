@@ -7,9 +7,10 @@ import {
   Post,
   Query,
   Req,
+  Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -18,11 +19,17 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { UpdatePaymentStatusDto } from './dto/update-payment-status.dto';
 import { QueryOrderDto } from './dto/query-order.dto';
+import { OrderPrintService } from './services/order-print.service';
+import { OrderExportService } from './services/order-export.service';
 
 @ApiTags('Orders')
 @Controller({ path: 'orders', version: '1' })
 export class OrderController {
-  constructor(private readonly orderService: OrderService) {}
+  constructor(
+    private readonly orderService: OrderService,
+    private readonly orderPrintService: OrderPrintService,
+    private readonly orderExportService: OrderExportService,
+  ) {}
 
   @ApiBearerAuth('access-token')
   @Roles('SUPER_ADMIN', 'ADMIN', 'INSIDER')
@@ -89,5 +96,79 @@ export class OrderController {
     @Query() query: QueryOrderDto,
   ) {
     return this.orderService.findAll({ ...query, userId });
+  }
+
+  @Get(':id/sticker')
+  @ApiOperation({
+    summary: 'Download a printable 4x6 shipping sticker (PDF) for one order',
+  })
+  async downloadSticker(@Param('id') id: string, @Res() res: Response) {
+    const buffer = await this.orderPrintService.generateSticker(id);
+    res.header('Content-Type', 'application/pdf');
+    res.header(
+      'Content-Disposition',
+      `inline; filename="order-${id}-sticker.pdf"`,
+    );
+    res.send(buffer);
+  }
+
+  @Post('stickers/bulk')
+  @ApiOperation({
+    summary: 'Download printable stickers for multiple orders in one PDF',
+  })
+  async downloadBulkStickers(
+    @Body() dto: { orderIds: string[] },
+    @Res() res: Response,
+  ) {
+    const buffer = await this.orderPrintService.generateBulkStickers(
+      dto.orderIds,
+    );
+    res.header('Content-Type', 'application/pdf');
+    res.header(
+      'Content-Disposition',
+      `inline; filename="order-stickers-${Date.now()}.pdf"`,
+    );
+    res.send(buffer);
+  }
+
+  @Get('export/excel')
+  @ApiOperation({
+    summary: 'Export the current filtered order list as an Excel file',
+  })
+  async exportExcel(@Query() query: QueryOrderDto, @Res() res: Response) {
+    const buffer = await this.orderExportService.exportToExcel({
+      paymentStatus: query.paymentStatus,
+      shippingStatus: query.shippingStatus,
+      search: query.search,
+    });
+
+    res.header(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.header(
+      'Content-Disposition',
+      `attachment; filename="orders-${Date.now()}.xlsx"`,
+    );
+    res.send(buffer);
+  }
+
+  @Get('export/csv')
+  @ApiOperation({
+    summary: 'Export the current filtered order list as a CSV file',
+  })
+  async exportCsv(@Query() query: QueryOrderDto, @Res() res: Response) {
+    const buffer = await this.orderExportService.exportToCsv({
+      paymentStatus: query.paymentStatus,
+      shippingStatus: query.shippingStatus,
+      search: query.search,
+    });
+
+    res.header('Content-Type', 'text/csv');
+    res.header(
+      'Content-Disposition',
+      `attachment; filename="orders-${Date.now()}.csv"`,
+    );
+    res.send(buffer);
   }
 }

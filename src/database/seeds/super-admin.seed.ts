@@ -1,6 +1,9 @@
+import { Logger } from '@nestjs/common';
 import { PrismaClient, UserStatus } from '../../generated/prisma/client';
 import * as argon2 from 'argon2';
 import { ROLES } from './rbac.seed-data';
+
+const logger = new Logger('seedSuperAdmin');
 
 export async function seedSuperAdmin(prisma: PrismaClient): Promise<void> {
   const email = process.env.SUPER_ADMIN_EMAIL;
@@ -18,13 +21,16 @@ export async function seedSuperAdmin(prisma: PrismaClient): Promise<void> {
   }
 
   const existing = await prisma.user.findFirst({
-    where: { email: email.toLowerCase() },
+    where: {
+      OR: [
+        { email: email.toLowerCase() },
+        { username: username.toLowerCase() },
+      ],
+    },
   });
 
   if (existing) {
-    console.log(
-      `[seedSuperAdmin] Super Admin already exists (${email}) - skipping.`,
-    );
+    logger.log(`Super Admin already exists (${existing.email}) - skipping.`);
     return;
   }
 
@@ -64,5 +70,5 @@ export async function seedSuperAdmin(prisma: PrismaClient): Promise<void> {
     });
   });
 
-  console.log(`[seedSuperAdmin] Super Admin created successfully (${email}).`);
+  logger.log(`Super Admin created successfully (${email}).`);
 }

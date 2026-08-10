@@ -11,15 +11,34 @@ import {
 } from 'class-validator';
 import { UserStatus } from '../../../generated/prisma/client';
 
+/** Admin list segments — derived from relations, not a User.role */
+export enum UserListType {
+  ALL = 'all',
+  CUSTOMER = 'customer', // no staff roles
+  MEMBER = 'member', // ACTIVE | PENDING membership
+  STAFF = 'staff', // has any UserRole
+}
+
 export class QueryUsersDto {
   @ApiPropertyOptional({
-    description: 'Search by username, email, or phone',
+    enum: UserListType,
+    default: UserListType.ALL,
+    description: 'all | customer | member | staff',
+  })
+  @IsOptional()
+  @IsEnum(UserListType)
+  type?: UserListType = UserListType.ALL;
+
+  @ApiPropertyOptional({
+    description: 'Search by email, username or phone',
   })
   @IsOptional()
   @IsString()
   search?: string;
 
-  @ApiPropertyOptional({ description: 'Role name, e.g. ADMIN, MEMBER' })
+  @ApiPropertyOptional({
+    description: 'Exact staff role name, e.g. ADMIN, SUPER_ADMIN',
+  })
   @IsOptional()
   @IsString()
   role?: string;

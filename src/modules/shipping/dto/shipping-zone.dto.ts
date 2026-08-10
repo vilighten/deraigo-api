@@ -19,12 +19,6 @@ export class CreateShippingZoneDto {
   @IsString({ each: true })
   cities!: string[];
 
-  @ApiProperty({ example: 200 })
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  charges!: number;
-
   @ApiPropertyOptional({ default: true })
   @IsOptional()
   @IsBoolean()

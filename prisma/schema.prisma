@@ -1,3 +1,34 @@
+// =============================================================================
+// PRISMA SCHEMA — Deraigo
+// =============================================================================
+// Single-file schema for:
+//   • deraigo-store   (public storefront)
+//   • deraigo-portal  (Insider member portal + Admin)
+// Served by deraigo-api (NestJS).
+//
+// Modules (top-to-bottom mirrors backend/frontend structure):
+//
+//  1. Identity & Access (RBAC)
+//  2. Profile & Location
+//  3. Security & Sessions
+//  4. OTP & Verification
+//  5. Catalog & Inventory
+//  6. Cart (Bag)
+//  7. Orders, Returns & Refunds
+//  8. Coupons & Marketing
+//  9. Membership & Loyalty
+// 10. Finance (Wallet, Gift Cards, Withdrawals, Payments, Invoices)
+// 11. Notifications & Preferences
+// 12. Media & File Storage
+// 13. CMS & Content
+// 14. Support
+// 15. Shipping
+// 16. Platform & System
+//
+// Rule: a new model/enum goes under the section it belongs to.
+// Never scatter a module's fields across unrelated sections.
+// =============================================================================
+
 generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
@@ -8,9 +39,7 @@ datasource db {
   provider = "postgresql"
 }
 
-// ==================================================================
-// ENUMS
-// ==================================================================
+// ─── Module 1 · Identity & Access (RBAC) ───
 
 enum UserStatus {
   PENDING_VERIFICATION
@@ -36,6 +65,7 @@ enum LoginMethod {
   REFRESH_TOKEN
 }
 
+/// CLIENT = storefront, ADMIN = portal admin routes, MOBILE_APP = future
 enum LoginSurface {
   CLIENT
   ADMIN
@@ -49,15 +79,6 @@ enum DeviceType {
   UNKNOWN
 }
 
-enum AddressType {
-  HOME
-  WORK
-  OFFICE
-  BILLING
-  SHIPPING
-  OTHER
-}
-
 enum Gender {
   MALE
   FEMALE
@@ -65,158 +86,7 @@ enum Gender {
   UNSPECIFIED
 }
 
-enum OtpPurpose {
-  REGISTRATION
-  LOGIN_2FA
-  PASSWORD_RESET
-  EMAIL_VERIFICATION
-  CHANGE_EMAIL
-  ENABLE_2FA
-}
-
-enum OtpStatus {
-  PENDING
-  VERIFIED
-  EXPIRED
-  FAILED
-}
-
-enum AuditAction {
-  CREATE
-  UPDATE
-  DELETE
-  LOGIN
-  LOGOUT
-  PASSWORD_CHANGE
-  ROLE_CHANGE
-  PERMISSION_CHANGE
-  RESTORE
-  OTHER
-}
-
-enum NotificationChannel {
-  EMAIL
-  SMS
-  PUSH
-  IN_APP
-}
-
-enum NotificationType {
-  ORDER_UPDATE
-  WALLET_CREDIT
-  WALLET_DEBIT
-  SYSTEM_ALERT
-  PROMOTION
-  REFERRAL
-}
-
-enum MembershipStatus {
-  ACTIVE
-  EXPIRED
-  CANCELLED
-  PENDING
-}
-
-enum FileUploadStatus {
-  UPLOADING
-  COMPLETED
-  FAILED
-}
-
-enum CheckoutType {
-  GUEST
-  MEMBER
-}
-
-enum PaymentMethod {
-  COD
-  STRIPE
-  JAZZCASH
-  EASYPAISA
-  CARD
-}
-
-enum PaymentStatus {
-  PENDING
-  PAID
-  FAILED
-  REFUNDED
-  INITIATED
-}
-
-enum ShippingStatus {
-  PROCESSING
-  PACKED
-  SHIPPED
-  OUT_FOR_DELIVERY
-  DELIVERED
-  CANCELLED
-}
-
-enum OrderTimelineStatus {
-  PENDING
-  CONFIRMED
-  PROCESSING
-  PACKED
-  SHIPPED
-  OUT_FOR_DELIVERY
-  DELIVERED
-  CANCELLED
-  REFUNDED
-}
-
-enum CouponType {
-  PERCENTAGE
-  FIXED
-}
-
-enum CategoryStatus {
-  ACTIVE
-  INACTIVE
-}
-
-enum ProductStatus {
-  DRAFT
-  ACTIVE
-  OUT_OF_STOCK
-  ARCHIVED
-}
-
-enum NewsletterStatus {
-  SUBSCRIBED
-  UNSUBSCRIBED
-}
-
-enum BannerPosition {
-  HOME
-  SHOP
-  CATEGORY
-}
-
-enum WalletTransactionType {
-  CREDIT
-  DEBIT
-}
-
-enum WalletTransactionSource {
-  REFERRAL_BONUS
-  REFERRAL_COMMISSION
-  ORDER_REFUND
-  WITHDRAWAL
-  ADMIN_ADJUSTMENT
-}
-
-enum WithdrawalStatus {
-  PENDING
-  APPROVED
-  REJECTED
-  PAID
-}
-
-// ==================================================================
-// IDENTITY & ACCESS (RBAC) — powers both Client login and Insider Portal
-// ==================================================================
-
+/// Core identity for customers, Insider members and staff
 model User {
   id       String  @id @default(uuid())
   username String? @unique
@@ -239,11 +109,13 @@ model User {
   tokenVersion        Int       @default(0)
   lastActiveAt        DateTime  @default(now())
 
+  // Referral graph
   referralCode String? @unique
   referredById String?
   referredBy   User?   @relation("UserReferral", fields: [referredById], references: [id])
   referrals    User[]  @relation("UserReferral")
 
+  // Soft-delete
   createdById   String?
   updatedById   String?
   deletedAt     DateTime?
@@ -251,44 +123,40 @@ model User {
   deletedByUser User?     @relation("UserDeletedBy", fields: [deletedBy], references: [id])
   usersDeleted  User[]    @relation("UserDeletedBy")
 
-  // -------- RBAC (Insider Portal access control) --------
-  userRoles UserRole[]
-
-  // -------- Profile / Location --------
-  profile   Profile?
-  addresses Address[]
-
-  // -------- Security / Sessions --------
-  sessions           Session[]
-  refreshTokens      RefreshToken[]
-  loginHistories     LoginHistory[]
-  emailVerifications EmailVerification[]
-  otpLogs            OtpLog[]
-  auditLogsAsActor   AuditLog[]          @relation("AuditActor")
-  activityLogs       ActivityLog[]
-
-  // -------- Commerce (Deraigo Ecommerce) --------
-  bag         Bag?
-  orders      Order[]
-  reviews     Review[]
-  wishlist    Wishlist[]
-  wallet      Wallet?
-  withdrawals WithdrawalRequest[]
-  blogs       Blog[]
-
-  // -------- Membership --------
-  userMemberships UserMembership[]
-
-  // -------- Notifications / Preferences --------
+  // Relations
+  userRoles              UserRole[]
+  profile                Profile?
+  addresses              Address[]
+  sessions               Session[]
+  refreshTokens          RefreshToken[]
+  loginHistories         LoginHistory[]
+  emailVerifications     EmailVerification[]
+  otpLogs                OtpLog[]
+  auditLogsAsActor       AuditLog[]              @relation("AuditActor")
+  activityLogs           ActivityLog[]
+  devices                Device[]
+  bag                    Bag?
+  orders                 Order[]
+  reviews                Review[]
+  wishlist               Wishlist[]
+  wallet                 Wallet?
+  withdrawals            WithdrawalRequest[]
+  blogs                  Blog[]
+  returnRequests         ReturnRequest[]
+  giftCards              GiftCard[]
+  couponUsages           CouponUsage[]
+  userMemberships        UserMembership[]
   notifications          Notification[]          @relation("NotificationReceiver")
   notificationPreference NotificationPreference?
   userPreference         UserPreference?
+  fileUploads            FileUpload[]
+  supportTickets         SupportTicket[]
+  assignedTickets        SupportTicket[]         @relation("TicketAssignee")
+  ticketMessages         SupportTicketMessage[]
 
-  // -------- Media --------
-  fileUploads FileUpload[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  pushTokens PushToken[]
 
   @@index([status])
   @@index([provider, providerId])
@@ -298,9 +166,10 @@ model User {
   @@map("users")
 }
 
+/// Staff/admin roles only. Insider access is gated by UserMembership.
 model Role {
   id          String    @id @default(uuid())
-  name        String    @unique // e.g. "super_admin", "admin", "member", "support"
+  name        String    @unique
   description String?
   isSystem    Boolean   @default(false)
   createdAt   DateTime  @default(now())
@@ -353,19 +222,25 @@ model UserRole {
   @@map("user_roles")
 }
 
-// ==================================================================
-// PROFILE & LOCATION
-// ==================================================================
+// ─── Module 2 · Profile & Location ───
+
+enum AddressType {
+  HOME
+  WORK
+  OFFICE
+  BILLING
+  SHIPPING
+  OTHER
+}
 
 model Profile {
   id     String @id @default(uuid())
   userId String @unique
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  firstName String
-  lastName  String
-  avatarUrl String?
-
+  firstName   String
+  lastName    String
+  avatarUrl   String?
   bio         String?
   gender      Gender?   @default(UNSPECIFIED)
   dob         DateTime?
@@ -453,20 +328,31 @@ model City {
   name      String
   stateId   String
   state     State    @relation(fields: [stateId], references: [id], onDelete: Cascade)
+  countryId String?
+  country   Country? @relation(fields: [countryId], references: [id])
   createdAt DateTime @default(now())
 
   profiles  Profile[]
   addresses Address[]
-  country   Country?  @relation(fields: [countryId], references: [id])
-  countryId String?
 
   @@unique([name, stateId])
   @@map("cities")
 }
 
-// ==================================================================
-// SESSIONS & SECURITY
-// ==================================================================
+// ─── Module 3 · Security & Sessions ───
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  PASSWORD_CHANGE
+  ROLE_CHANGE
+  PERMISSION_CHANGE
+  RESTORE
+  OTHER
+}
 
 model Session {
   id     String @id @default(uuid())
@@ -474,9 +360,8 @@ model Session {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   refreshTokenHash String
-
-  loginSurface LoginSurface @default(CLIENT)
-  loginMethod  LoginMethod  @default(PASSWORD)
+  loginSurface     LoginSurface @default(CLIENT)
+  loginMethod      LoginMethod  @default(PASSWORD)
 
   deviceId       String?
   deviceName     String?
@@ -530,17 +415,13 @@ model RefreshToken {
 model LoginHistory {
   id String @id @default(uuid())
 
-  userId String?
-  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
-
-  identifier String
-
-  sessionId String?
-  session   Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
-
-  method  LoginMethod  @default(PASSWORD)
-  surface LoginSurface @default(CLIENT)
-
+  userId        String?
+  user          User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  identifier    String
+  sessionId     String?
+  session       Session?     @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  method        LoginMethod  @default(PASSWORD)
+  surface       LoginSurface @default(CLIENT)
   success       Boolean
   failureReason String?
 
@@ -590,9 +471,35 @@ model ActivityLog {
   @@map("activity_logs")
 }
 
-// ==================================================================
-// OTP / EMAIL VERIFICATION
-// ==================================================================
+model Device {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId   String
+  deviceName String?
+  lastSeenAt DateTime @default(now())
+
+  @@unique([userId, deviceId])
+  @@map("devices")
+}
+
+// ─── Module 4 · OTP & Verification ───
+
+enum OtpPurpose {
+  REGISTRATION
+  LOGIN_2FA
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+  CHANGE_EMAIL
+  ENABLE_2FA
+}
+
+enum OtpStatus {
+  PENDING
+  VERIFIED
+  EXPIRED
+  FAILED
+}
 
 model EmailVerification {
   id         String    @id @default(uuid())
@@ -626,36 +533,92 @@ model OtpLog {
   @@map("otp_logs")
 }
 
-// ==================================================================
-// BRAND
-// ==================================================================
+// ─── Module 5 · Catalog & Inventory ───
 
-model Brand {
-  id          String  @id @default(uuid())
-  name        String  @unique
-  slug        String  @unique
-  logo        String?
-  description String?
-  isActive    Boolean @default(true)
+enum CategoryStatus {
+  ACTIVE
+  INACTIVE
+}
 
-  products Product[]
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  OUT_OF_STOCK
+  ARCHIVED
+}
 
+// -- Inventory --
+
+model Warehouse {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  address   String?
+  city      String?
+  isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([isActive])
+  @@map("warehouses")
+}
+
+model StockTransfer {
+  id              String   @id @default(uuid())
+  productId       String
+  fromWarehouseId String?
+  toWarehouseId   String?
+  quantity        Int
+  status          String   @default("PENDING")
+  createdAt       DateTime @default(now())
+
+  @@map("stock_transfers")
+}
+
+model Supplier {
+  id           String   @id @default(uuid())
+  name         String
+  contactEmail String?
+  contactPhone String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@map("suppliers")
+}
+
+// -- Catalog --
+
+model Brand {
+  id       String  @id @default(uuid())
+  name     String  @unique
+  logo     String?
+  isActive Boolean @default(true)
+
   @@map("brands")
 }
 
-// ==================================================================
-// CATEGORY / PRODUCT / VARIANT
-// ==================================================================
+model Size {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@map("sizes")
+}
+
+model Color {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  hexCode   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@map("colors")
+}
 
 model Category {
-  id   String @id @default(uuid())
-  name String
-  slug String @unique
-
+  id          String  @id @default(uuid())
+  name        String
+  slug        String  @unique
   image       String?
   description String?
 
@@ -677,11 +640,10 @@ model Category {
 }
 
 model Product {
-  id   String  @id @default(uuid())
-  name String
-  slug String  @unique
-  sku  String? @unique
-
+  id               String  @id @default(uuid())
+  name             String
+  slug             String  @unique
+  sku              String? @unique
   shortDescription String?
   description      String?
 
@@ -720,33 +682,38 @@ model Product {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  brand     Brand?   @relation(fields: [brandId], references: [id])
-  brandId   String?
 
   @@index([status, featured])
   @@index([categoryId, status])
   @@map("products")
 }
 
+/// Purchasable size/color combination. When variants exist, stock & price
+/// live here; Product.stock is only used for simple (non-variant) products.
 model ProductVariant {
   id        String  @id @default(uuid())
   productId String
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
-  size  String?
-  color String?
-  stock Int     @default(0)
+  sku     String? @unique
+  barcode String?
+  size    String?
+  color   String?
+
+  price        Float? // null = inherit from Product.price
+  comparePrice Float?
+  costPrice    Float?
+
+  stock Int @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  orderItems OrderItem[]
+
   @@index([productId])
   @@map("product_variants")
 }
-
-// ==================================================================
-// REVIEW / WISHLIST
-// ==================================================================
 
 model Review {
   id String @id @default(uuid())
@@ -782,9 +749,15 @@ model Wishlist {
   @@map("wishlists")
 }
 
-// ==================================================================
-// BAG (CART)
-// ==================================================================
+model CustomerGroup {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+
+  @@map("customer_groups")
+}
+
+// ─── Module 6 · Cart (Bag) ───
 
 model Bag {
   id     String @id @default(uuid())
@@ -830,19 +803,107 @@ model BagItem {
   @@map("bag_items")
 }
 
-// ==================================================================
-// ORDER
-// ==================================================================
+/// Snapshot of a cart abandoned before checkout. items is Json because
+/// the original Bag/BagItem rows may already be gone.
+model AbandonedBag {
+  id          String   @id @default(uuid())
+  userId      String?
+  sessionId   String?
+  items       Json
+  abandonedAt DateTime @default(now())
+  recovered   Boolean  @default(false)
+
+  @@map("abandoned_carts")
+}
+
+// ─── Module 7 · Orders, Returns & Refunds ───
+
+enum CheckoutType {
+  GUEST
+  MEMBER
+}
+
+/// Origin channel — enables Store vs Insider vs Admin reporting
+enum SalesChannel {
+  STORE
+  INSIDER
+  ADMIN
+}
+
+enum PaymentMethod {
+  COD
+  STRIPE
+  JAZZCASH
+  EASYPAISA
+  CARD
+  WALLET
+  GIFT_CARD
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  INITIATED
+}
+
+enum ShippingStatus {
+  PROCESSING
+  PACKED
+  SHIPPED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderTimelineStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  PACKED
+  SHIPPED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum ReturnStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  RECEIVED
+  INSPECTED
+  RESTOCKED
+  REFUNDED
+}
+
+enum RefundStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PROCESSED
+}
+
+enum RefundMethod {
+  ORIGINAL_PAYMENT
+  WALLET_CREDIT
+  BANK_TRANSFER
+  GIFT_CARD
+}
 
 model Order {
   id          String @id @default(uuid())
   orderNumber String @unique
 
   checkoutType CheckoutType
+  channel      SalesChannel @default(STORE)
 
   userId String?
   user   User?   @relation(fields: [userId], references: [id])
 
+  // Customer snapshot (supports guest checkout)
   customerFirstName  String
   customerLastName   String?
   customerEmail      String?
@@ -874,6 +935,10 @@ model Order {
   shippedAt         DateTime?
   deliveredAt       DateTime?
 
+  // Optional link to shipping method/rate used at checkout
+  shippingMethodId String?
+  shippingMethod   ShippingMethod? @relation(fields: [shippingMethodId], references: [id])
+
   couponCode     String?
   couponDiscount Float   @default(0)
 
@@ -884,12 +949,20 @@ model Order {
 
   notes String?
 
+  orderRefunds        OrderRefund[]
+  returnRequests      ReturnRequest[]
+  couponUsages        CouponUsage[]
+  pointsTransactions  PointsTransaction[]
+  paymentTransactions PaymentTransaction[]
+  invoices            Invoice[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([paymentStatus])
   @@index([shippingStatus])
+  @@index([channel])
   @@map("orders")
 }
 
@@ -901,6 +974,10 @@ model OrderItem {
   productId String
   product   Product @relation(fields: [productId], references: [id])
 
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+
+  // Snapshot (product data may change later)
   name  String
   image String?
   sku   String?
@@ -911,18 +988,20 @@ model OrderItem {
   price    Float
   subtotal Float?
 
+  returnItems ReturnItem[]
+
   @@index([orderId])
   @@map("order_items")
 }
 
+/// Append-only status history. Distinct from Order.shippingStatus (current state).
 model OrderTimeline {
   id      String @id @default(uuid())
   orderId String
   order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
-  status OrderTimelineStatus
-  note   String?
-
+  status      OrderTimelineStatus
+  note        String?
   updatedById String?
 
   createdAt DateTime @default(now())
@@ -931,9 +1010,96 @@ model OrderTimeline {
   @@map("order_timelines")
 }
 
-// ==================================================================
-// COUPON
-// ==================================================================
+/// Return / RMA workflow with its own lifecycle
+model ReturnRequest {
+  id String @id @default(uuid())
+
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  status ReturnStatus @default(REQUESTED)
+  reason String
+
+  items ReturnItem[]
+
+  reviewedById   String?
+  reviewedAt     DateTime?
+  rejectedReason String?
+
+  refund OrderRefund?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([userId, status])
+  @@map("return_requests")
+}
+
+/// Line-level return detail (supports partial returns)
+model ReturnItem {
+  id String @id @default(uuid())
+
+  returnRequestId String
+  returnRequest   ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+
+  orderItemId String
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id])
+
+  quantity  Int
+  reason    String?
+  restocked Boolean @default(false)
+
+  @@index([returnRequestId])
+  @@map("return_items")
+}
+
+model OrderRefund {
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  returnRequestId String?        @unique
+  returnRequest   ReturnRequest? @relation(fields: [returnRequestId], references: [id])
+
+  amount       Float
+  reason       String
+  status       RefundStatus @default(PENDING)
+  refundMethod RefundMethod @default(ORIGINAL_PAYMENT)
+
+  requestedById  String?
+  processedById  String?
+  processedAt    DateTime?
+  rejectedReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+  @@map("order_refunds")
+}
+
+// ─── Module 8 · Coupons & Marketing ───
+
+enum CouponType {
+  PERCENTAGE
+  FIXED
+}
+
+enum NewsletterStatus {
+  SUBSCRIBED
+  UNSUBSCRIBED
+}
+
+enum BannerPosition {
+  HOME
+  SHOP
+  CATEGORY
+}
 
 model Coupon {
   id   String     @id @default(uuid())
@@ -944,12 +1110,15 @@ model Coupon {
   minOrderAmount Float  @default(0)
   maxDiscount    Float?
 
-  usageLimit Int @default(1)
-  usedCount  Int @default(0)
+  usageLimit   Int  @default(1)
+  perUserLimit Int? @default(1)
+  usedCount    Int  @default(0)
 
   isActive  Boolean   @default(true)
   startDate DateTime?
   endDate   DateTime?
+
+  usages CouponUsage[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -959,9 +1128,77 @@ model Coupon {
   @@map("coupons")
 }
 
-// ==================================================================
-// MEMBERSHIP
-// ==================================================================
+/// Tracks every redemption so perUserLimit can be enforced and audited
+model CouponUsage {
+  id String @id @default(uuid())
+
+  couponId String
+  coupon   Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id])
+
+  discountAmount Float
+  createdAt      DateTime @default(now())
+
+  @@index([couponId, userId])
+  @@map("coupon_usages")
+}
+
+model Newsletter {
+  id               String           @id @default(uuid())
+  email            String           @unique
+  status           NewsletterStatus @default(SUBSCRIBED)
+  unsubscribeToken String           @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt(sort: Desc)])
+  @@map("newsletters")
+}
+
+model Banner {
+  id       String  @id @default(uuid())
+  title    String
+  subtitle String?
+
+  image String
+  link  String?
+
+  position BannerPosition @default(HOME)
+  isActive Boolean        @default(true)
+
+  startDate DateTime?
+  endDate   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([position, isActive])
+  @@index([startDate, endDate])
+  @@map("banners")
+}
+
+// ─── Module 9 · Membership & Loyalty ───
+
+enum MembershipStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  PENDING
+}
+
+enum PointsTransactionType {
+  EARNED
+  REDEEMED
+  REVERSED
+  EXPIRED
+  ADJUSTED
+}
 
 model MembershipPlan {
   id           String   @id @default(uuid())
@@ -979,6 +1216,7 @@ model MembershipPlan {
   @@map("membership_plans")
 }
 
+/// Active/past subscription — this is what makes a customer an Insider member
 model UserMembership {
   id     String         @id @default(uuid())
   userId String
@@ -989,11 +1227,13 @@ model UserMembership {
   memberId String @unique
 
   status       MembershipStatus @default(PENDING)
-  rewardPoints Int              @default(0)
+  rewardPoints Int              @default(0) // running balance
 
   startDate      DateTime
   endDate        DateTime
   lastActivityAt DateTime @default(now())
+
+  pointsTransactions PointsTransaction[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1003,9 +1243,88 @@ model UserMembership {
   @@map("user_memberships")
 }
 
-// ==================================================================
-// WALLET / TRANSACTIONS / WITHDRAWALS (referral & payout system)
-// ==================================================================
+/// Append-only points ledger — enables exact reversal on returns
+model PointsTransaction {
+  id String @id @default(uuid())
+
+  userMembershipId String
+  userMembership   UserMembership @relation(fields: [userMembershipId], references: [id], onDelete: Cascade)
+
+  type   PointsTransactionType
+  points Int
+  note   String?
+
+  orderId String?
+  order   Order?  @relation(fields: [orderId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([userMembershipId, createdAt(sort: Desc)])
+  @@map("points_transactions")
+}
+
+// ─── Module 10 · Finance ───
+// Wallet, Gift Cards, Withdrawals, Payment transactions, Invoices
+
+enum WalletTransactionType {
+  CREDIT
+  DEBIT
+}
+
+enum WalletTransactionSource {
+  REFERRAL_BONUS
+  REFERRAL_COMMISSION
+  ORDER_REFUND
+  WITHDRAWAL
+  ADMIN_ADJUSTMENT
+  GIFT_CARD_REDEMPTION
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+enum GiftCardStatus {
+  ACTIVE
+  REDEEMED
+  EXPIRED
+  DISABLED
+}
+
+enum GiftCardTransactionType {
+  ISSUED
+  REDEEMED
+  REFUNDED
+  ADJUSTED
+}
+
+enum PaymentPurpose {
+  ORDER
+  MEMBERSHIP
+  WALLET_TOPUP
+  GIFT_CARD
+}
+
+enum PaymentProvider {
+  STRIPE
+  JAZZCASH
+  EASYPAISA
+  COD
+  WALLET
+  GIFT_CARD
+  MANUAL
+}
+
+enum PaymentTransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
 
 model Wallet {
   id     String @id @default(uuid())
@@ -1023,6 +1342,7 @@ model Wallet {
   @@map("wallets")
 }
 
+/// Append-only ledger. Never mutate Wallet.balance without writing a row here.
 model WalletTransaction {
   id       String @id @default(uuid())
   walletId String
@@ -1065,9 +1385,136 @@ model WithdrawalRequest {
   @@map("withdrawal_requests")
 }
 
-// ==================================================================
-// NOTIFICATIONS & PREFERENCES
-// ==================================================================
+/// Separate from Wallet — own code, balance, expiry, transferable
+model GiftCard {
+  id   String @id @default(uuid())
+  code String @unique
+
+  initialValue   Float
+  currentBalance Float
+  status         GiftCardStatus @default(ACTIVE)
+
+  issuedToId String?
+  issuedTo   User?   @relation(fields: [issuedToId], references: [id])
+
+  // Loose reference — avoid piling another relation onto high-traffic Order
+  purchasedByOrderId String?
+  expiresAt          DateTime?
+
+  transactions GiftCardTransaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@map("gift_cards")
+}
+
+model GiftCardTransaction {
+  id String @id @default(uuid())
+
+  giftCardId String
+  giftCard   GiftCard @relation(fields: [giftCardId], references: [id], onDelete: Cascade)
+
+  orderId String?
+
+  type   GiftCardTransactionType
+  amount Float
+
+  createdAt DateTime @default(now())
+
+  @@index([giftCardId, createdAt(sort: Desc)])
+  @@map("gift_card_transactions")
+}
+
+/// Provider-level payment record for reconciliation (JazzCash, Easypaisa, Stripe…)
+model PaymentTransaction {
+  id String @id @default(uuid())
+
+  purpose     PaymentPurpose @default(ORDER)
+  /// membershipId / giftCardId / etc. when purpose != ORDER
+  referenceId String?
+
+  orderId String?
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  provider      PaymentProvider
+  providerTxnId String? // external transaction / bill ID
+  amount        Float
+  currency      String                   @default("PKR")
+  status        PaymentTransactionStatus @default(PENDING)
+  rawResponse   Json? // full gateway response for debugging/audit
+  paidAt        DateTime?
+  failureReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([purpose, referenceId])
+  @@index([provider, providerTxnId])
+  @@index([status])
+  @@map("payment_transactions")
+}
+
+model Invoice {
+  id            String   @id @default(uuid())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  invoiceNumber String   @unique
+  pdfUrl        String?
+  createdAt     DateTime @default(now())
+
+  @@index([orderId])
+  @@map("invoices")
+}
+
+// ─── Module 11 · Notifications & Preferences ───
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+  IN_APP
+}
+
+enum NotificationType {
+  ORDER_UPDATE
+  WALLET_CREDIT
+  WALLET_DEBIT
+  SYSTEM_ALERT
+  PROMOTION
+  REFERRAL
+  SUPPORT_REPLY
+  MEMBERSHIP
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  OPENED
+  CLICKED
+}
+
+enum PushPlatform {
+  WEB
+  ANDROID
+  IOS
+}
+
+model NotificationTemplate {
+  id      String              @id @default(uuid())
+  name    String              @unique
+  subject String
+  body    String
+  channel NotificationChannel
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("notification_templates")
+}
 
 model Notification {
   id String @id @default(uuid())
@@ -1086,42 +1533,113 @@ model Notification {
   redirectUrl String?
   metadata    Json?
 
+  deliveries NotificationDelivery[]
+
   createdAt DateTime @default(now())
 
   @@index([receiverId, isRead, createdAt(sort: Desc)])
   @@map("notifications")
 }
 
+/// Delivery attempt log — supports retries and open/click analytics
+model NotificationDelivery {
+  id String @id @default(uuid())
+
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  channel  NotificationChannel
+  status   NotificationDeliveryStatus @default(PENDING)
+  provider String? // e.g. "fcm", "ses", "twilio"
+  error    String?
+  sentAt   DateTime?
+  openedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([notificationId])
+  @@index([status, createdAt])
+  @@map("notification_deliveries")
+}
+
+// Device push registration (FCM / APNs / Web Push)
+model PushToken {
+  id String @id @default(uuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  token    String       @unique
+  platform PushPlatform
+  deviceId String? // optional link to Device.deviceId
+  isActive Boolean      @default(true)
+
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([userId, isActive])
+  @@map("push_tokens")
+}
+
 model NotificationPreference {
-  id           String   @id @default(uuid())
-  userId       String   @unique
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  emailEnabled Boolean  @default(true)
-  smsEnabled   Boolean  @default(false)
-  pushEnabled  Boolean  @default(true)
-  inAppEnabled Boolean  @default(true)
-  updatedAt    DateTime @updatedAt
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Channel master switches
+  emailEnabled Boolean @default(true)
+  smsEnabled   Boolean @default(false)
+  pushEnabled  Boolean @default(true)
+  inAppEnabled Boolean @default(true)
+
+  // Per-type (optional granularity)
+  orderUpdates     Boolean @default(true)
+  promotions       Boolean @default(true)
+  walletAlerts     Boolean @default(true)
+  supportReplies   Boolean @default(true)
+  membershipAlerts Boolean @default(true)
+
+  // Quiet hours (UTC or user timezone from Profile)
+  quietHoursEnabled Boolean @default(false)
+  quietHoursStart   String? // "22:00"
+  quietHoursEnd     String? // "08:00"
+
+  updatedAt DateTime @updatedAt
 
   @@map("notification_preferences")
 }
 
 model UserPreference {
-  id        String   @id @default(uuid())
-  userId    String   @unique
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  theme     String?  @default("system")
-  currency  String?  @default("PKR")
-  language  String?  @default("en")
-  metadata  Json?
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  theme      String? @default("system")
+  currency   String? @default("PKR")
+  language   String? @default("en")
+  locale     String? @default("en-PK")
+  dateFormat String? @default("DD/MM/YYYY")
+
+  marketingEmails Boolean @default(true)
+  marketingSms    Boolean @default(false)
+
+  metadata Json?
+
   updatedAt DateTime @updatedAt
 
   @@map("user_preferences")
 }
 
-// ==================================================================
-// MEDIA / FILE STORAGE
-// ==================================================================
+// ─── Module 12 · Media & File Storage ───
 
+enum FileUploadStatus {
+  UPLOADING
+  COMPLETED
+  FAILED
+}
+
+/// Processed asset from storage provider (Cloudinary etc.)
 model Media {
   id           String   @id @default(uuid())
   publicId     String   @unique
@@ -1140,6 +1658,7 @@ model Media {
   @@map("media")
 }
 
+/// App-level upload record (who, filename, status) — exists before processing finishes
 model FileUpload {
   id       String           @id @default(uuid())
   userId   String
@@ -1158,44 +1677,7 @@ model FileUpload {
   @@map("file_uploads")
 }
 
-// ==================================================================
-// NEWSLETTER / BANNER / BLOG / SETTINGS
-// ==================================================================
-
-model Newsletter {
-  id               String           @id @default(uuid())
-  email            String           @unique
-  status           NewsletterStatus @default(SUBSCRIBED)
-  unsubscribeToken String           @unique
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([status, createdAt(sort: Desc)])
-  @@map("newsletters")
-}
-
-model Banner {
-  id       String  @id @default(uuid())
-  title    String
-  subtitle String?
-
-  image String
-  link  String?
-
-  position BannerPosition @default(HOME)
-  isActive Boolean        @default(true)
-
-  startDate DateTime?
-  endDate   DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([position, isActive])
-  @@index([startDate, endDate])
-  @@map("banners")
-}
+// ─── Module 13 · CMS & Content ───
 
 model Blog {
   id String @id @default(uuid())
@@ -1224,27 +1706,6 @@ model Blog {
   @@map("blogs")
 }
 
-// ==================================================================
-// SHIPPING ZONES
-// ==================================================================
-
-model ShippingZone {
-  id       String   @id @default(uuid())
-  name     String   @unique
-  cities   String[] // simple city-name list per zone, no separate City FK needed
-  charges  Float    @default(0)
-  isActive Boolean  @default(true)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@map("shipping_zones")
-}
-
-// ==================================================================
-// CMS PAGES
-// ==================================================================
-
 model Page {
   id          String  @id @default(uuid())
   title       String
@@ -1261,19 +1722,218 @@ model Page {
   @@map("pages")
 }
 
-model Warehouse {
-  id       String  @id @default(uuid())
-  name     String  @unique
-  address  String?
-  city     String?
+model FaqItem {
+  id          String  @id @default(uuid())
+  question    String
+  answer      String
+  category    String?
+  sortOrder   Int     @default(0)
+  isPublished Boolean @default(true)
+
+  @@map("faq_items")
+}
+
+/// Handles slug changes so old URLs and search indexes don't 404
+model Redirect {
+  id String @id @default(uuid())
+
+  fromPath   String  @unique
+  toPath     String
+  statusCode Int     @default(301)
+  isActive   Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("redirects")
+}
+
+// ─── Module 14 · Support ───
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model SupportTicket {
+  id       String                @id @default(uuid())
+  userId   String
+  user     User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject  String
+  status   SupportTicketStatus   @default(OPEN)
+  priority SupportTicketPriority @default(NORMAL)
+
+  assignedToId String?
+  assignedTo   User?   @relation("TicketAssignee", fields: [assignedToId], references: [id])
+
+  messages SupportTicketMessage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, status])
+  @@index([assignedToId, status])
+  @@map("support_tickets")
+}
+
+model SupportTicketMessage {
+  id       String        @id @default(uuid())
+  ticketId String
+  ticket   SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  senderId String
+  sender   User   @relation(fields: [senderId], references: [id])
+
+  body      String
+  isStaff   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_messages")
+}
+
+model KnowledgeBaseArticle {
+  id          String  @id @default(uuid())
+  title       String
+  slug        String  @unique
+  content     String
+  category    String?
+  isPublished Boolean @default(false)
+
+  @@map("kb_articles")
+}
+
+// ─── Module 15 · Shipping ───
+
+enum ShippingMethodType {
+  STANDARD
+  EXPRESS
+  SAME_DAY
+  OVERNIGHT
+  PICKUP
+}
+
+model Carrier {
+  id          String  @id @default(uuid())
+  name        String  @unique // e.g. TCS, Leopards, Call Courier, PostEx
+  code        String? @unique
+  trackingUrl String? // e.g. "https://www.tcsexpress.com/track/{trackingNumber}"
+  isActive    Boolean @default(true)
+
+  methods ShippingMethod[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("carriers")
+}
+
+model ShippingMethod {
+  id               String             @id @default(uuid())
+  name             String // e.g. "Standard Delivery", "Express (1-2 days)"
+  code             String?            @unique
+  type             ShippingMethodType @default(STANDARD)
+  description      String?
+  estimatedDaysMin Int?
+  estimatedDaysMax Int?
+  isActive         Boolean            @default(true)
+
+  carrierId String?
+  carrier   Carrier? @relation(fields: [carrierId], references: [id])
+
+  rates  ShippingRate[]
+  orders Order[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("shipping_methods")
+}
+
+model ShippingZone {
+  id       String   @id @default(uuid())
+  name     String   @unique // e.g. "Karachi", "Lahore", "Rest of Pakistan"
+  cities   String[] // simple city-name list
+  isActive Boolean  @default(true)
+
+  rates ShippingRate[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("shipping_zones")
+}
+
+/// Price for a given method inside a zone (optionally weight-based)
+model ShippingRate {
+  id String @id @default(uuid())
+
+  zoneId String
+  zone   ShippingZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  methodId String
+  method   ShippingMethod @relation(fields: [methodId], references: [id], onDelete: Cascade)
+
+  // Flat rate (most common for PK e-commerce)
+  price Float
+
+  // Optional weight brackets (kg)
+  minWeight Float?
+  maxWeight Float?
+
+  // Free shipping above this order subtotal (null = never free via this rate)
+  freeAbove Float?
+
   isActive Boolean @default(true)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@map("warehouses")
+  @@unique([zoneId, methodId, minWeight])
+  @@index([zoneId, methodId])
+  @@map("shipping_rates")
 }
 
+// ─── Module 16 · Platform & System ───
+
+model IntegrationSetting {
+  id        String  @id @default(uuid())
+  provider  String  @unique
+  config    Json
+  isEnabled Boolean @default(false)
+
+  @@map("integration_settings")
+}
+
+/// Per-app feature toggles for dark launches
+model FeatureFlag {
+  id  String @id @default(uuid())
+  key String @unique
+
+  name        String
+  description String?
+
+  isEnabledStore   Boolean @default(false)
+  isEnabledInsider Boolean @default(false)
+  isEnabledAdmin   Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("feature_flags")
+}
+
+/// Single-row store configuration. Service layer must always upsert the one known row.
 model Setting {
   id        String   @id @default(uuid())
   createdAt DateTime @default(now())

@@ -80,6 +80,12 @@ export class ContentService {
     );
   }
 
+  async findBlogById(id: string) {
+    const blog = await this.blogRepository.findById(id);
+    if (!blog) throw new NotFoundException('Blog post not found');
+    return blog;
+  }
+
   async findBlogBySlug(slug: string) {
     const blog = await this.blogRepository.findBySlug(slug);
     if (!blog) throw new NotFoundException('Blog post not found');

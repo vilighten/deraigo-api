@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { CreatePageDto, UpdatePageDto } from './dto/page.dto';
+import { CreatePageDto, UpdatePageDto } from '../content/dto/page.dto';
 
 function slugify(text: string): string {
   return text

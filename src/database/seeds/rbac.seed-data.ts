@@ -1,8 +1,6 @@
 export const ROLES = {
   SUPER_ADMIN: 'SUPER_ADMIN',
   ADMIN: 'ADMIN',
-  INSIDER: 'INSIDER',
-  MEMBER: 'MEMBER',
 } as const;
 
 export type RoleName = (typeof ROLES)[keyof typeof ROLES];
@@ -10,22 +8,25 @@ export type RoleName = (typeof ROLES)[keyof typeof ROLES];
 export const ROLE_DESCRIPTIONS: Record<RoleName, string> = {
   SUPER_ADMIN: 'Full, unrestricted access to every module in the system',
   ADMIN: 'Administrative access via the Admin Panel',
-  INSIDER: 'Read-mostly access via the Insider Portal',
-  MEMBER: 'Default role for customers registering via the Ecommerce Website',
 };
 
 export const PERMISSION_MODULES = [
-  'users',
-  'roles',
-  'products',
-  'categories',
-  'orders',
-  'coupons',
-  'memberships',
-  'wallet',
-  'notifications',
-  'media',
-  'audit',
+  'users', // Module 1 — Identity & Access (staff + customer accounts)
+  'roles', // Module 1 — Roles/Permissions themselves
+  'catalog', // Module 5 — Products, Categories, Brands, Variants
+  'inventory', // Module 5 — Warehouses, Stock Transfers, Suppliers
+  'orders', // Module 7 — Orders, Returns, Refunds
+  'shipping', // Module 15 — Carriers, Methods, Zones, Rates
+  'marketing', // Module 8 — Coupons, Banners, Newsletter
+  'membership', // Module 9 — Plans, Subscriptions, Points
+  'finance', // Module 10 — Wallet, Gift Cards, Withdrawals, Payments, Invoices
+  'notifications', // Module 11 — Templates, Preferences, Push
+  'media', // Module 12 — Media, File Uploads
+  'content', // Module 13 — Blog, Pages, FAQs, Redirects
+  'support', // Module 14 — Tickets, Knowledge Base
+  'settings', // Module 16 — Feature Flags, Integrations, Store Settings
+  'audit', // Module 3 — Audit Logs, Activity Logs
+  'reports', // Cross-module — read-only reporting (only 'read' is meaningful)
 ] as const;
 
 export const PERMISSION_ACTIONS = [
@@ -45,6 +46,11 @@ export function buildPermissionCatalog(): Array<{
 
   for (const module of PERMISSION_MODULES) {
     for (const action of PERMISSION_ACTIONS) {
+      // 'reports' is read-only by nature — skip create/update/delete so we
+      // don't seed permission rows that no guard will ever check for.
+
+      if (module === 'reports' && action !== 'read') continue;
+
       catalog.push({
         name: `${module}.${action}`,
         module,
@@ -66,49 +72,41 @@ export const ROLE_PERMISSION_MAP: Record<
     'users.update',
     'users.delete',
     'roles.read',
-    'products.create',
-    'products.read',
-    'products.update',
-    'products.delete',
-    'categories.create',
-    'categories.read',
-    'categories.update',
-    'categories.delete',
+    'catalog.create',
+    'catalog.read',
+    'catalog.update',
+    'catalog.delete',
+    'inventory.create',
+    'inventory.read',
+    'inventory.update',
     'orders.read',
     'orders.update',
-    'coupons.create',
-    'coupons.read',
-    'coupons.update',
-    'coupons.delete',
-    'memberships.create',
-    'memberships.read',
-    'memberships.update',
-    'wallet.read',
-    'wallet.update',
+    'shipping.create',
+    'shipping.read',
+    'shipping.update',
+    'marketing.create',
+    'marketing.read',
+    'marketing.update',
+    'marketing.delete',
+    'membership.create',
+    'membership.read',
+    'membership.update',
+    'finance.read',
+    'finance.update',
     'notifications.create',
     'notifications.read',
     'media.create',
     'media.read',
     'media.delete',
+    'content.create',
+    'content.read',
+    'content.update',
+    'content.delete',
+    'support.read',
+    'support.update',
+    'settings.read',
+    'settings.update',
     'audit.read',
-  ],
-  INSIDER: [
-    'users.read',
-    'products.read',
-    'orders.read',
-    'coupons.read',
-    'memberships.read',
-    'wallet.read',
-    'notifications.read',
-    'media.read',
-    'audit.read',
-  ],
-  MEMBER: [
-    'products.read',
-    'categories.read',
-    'orders.read',
-    'notifications.read',
-    'media.create',
-    'media.read',
+    'reports.read',
   ],
 };

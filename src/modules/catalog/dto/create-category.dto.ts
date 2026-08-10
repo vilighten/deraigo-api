@@ -1,6 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
+import { CategoryStatus } from '../../../generated/prisma/client';
 
 export class CreateCategoryDto {
   @ApiProperty({ example: "Men's Underwear" })
@@ -8,13 +15,13 @@ export class CreateCategoryDto {
   @MaxLength(100)
   name!: string;
 
-  @ApiPropertyOptional({ example: 'mens-underwear' })
+  @ApiPropertyOptional({
+    description: 'Auto-generated from name if omitted',
+    example: 'mens-underwear',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(120)
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.toLowerCase().trim() : value,
-  )
   slug?: string;
 
   @ApiPropertyOptional()
@@ -31,10 +38,16 @@ export class CreateCategoryDto {
   @ApiPropertyOptional({ description: 'Parent category id, for subcategories' })
   @IsOptional()
   @IsString()
+  @IsUUID()
   parentCategoryId?: string;
 
   @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean()
   featured?: boolean;
+
+  @ApiPropertyOptional({ enum: CategoryStatus, default: CategoryStatus.ACTIVE })
+  @IsOptional()
+  @IsEnum(CategoryStatus)
+  status?: CategoryStatus;
 }

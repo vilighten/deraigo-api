@@ -9,7 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Public } from '../../common/decorators/public.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CategoryService } from './category.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -21,7 +21,6 @@ import { QueryCategoryDto } from './dto/query-category.dto';
 export class CategoryController {
   constructor(private readonly categoryService: CategoryService) {}
 
-  @Public()
   @Get()
   @ApiOperation({
     summary: 'List categories (public - for storefront + admin)',
@@ -30,36 +29,47 @@ export class CategoryController {
     return this.categoryService.findAll(query);
   }
 
-  @Public()
+  @Get('tree')
+  @ApiOperation({
+    summary: 'Full nested category tree — used by nav + parent pickers',
+  })
+  findTree() {
+    return this.categoryService.findTree();
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get a single category' })
   findOne(@Param('id') id: string) {
     return this.categoryService.findById(id);
   }
 
-  @ApiBearerAuth('access-token')
-  @Roles('SUPER_ADMIN', 'ADMIN')
   @Post()
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
   @ApiOperation({ summary: 'Create a category' })
-  create(@Body() dto: CreateCategoryDto) {
-    return this.categoryService.create(dto);
+  create(@CurrentUser('sub') actorId: string, @Body() dto: CreateCategoryDto) {
+    return this.categoryService.create(dto, actorId);
   }
 
-  @ApiBearerAuth('access-token')
-  @Roles('SUPER_ADMIN', 'ADMIN')
   @Put(':id')
-  @ApiOperation({ summary: 'Update a category' })
-  update(@Param('id') id: string, @Body() dto: UpdateCategoryDto) {
-    return this.categoryService.update(id, dto);
-  }
-
   @ApiBearerAuth('access-token')
   @Roles('SUPER_ADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'Update a category' })
+  update(
+    @CurrentUser('sub') actorId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateCategoryDto,
+  ) {
+    return this.categoryService.update(id, dto, actorId);
+  }
+
   @Delete(':id')
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
   @ApiOperation({
     summary: 'Delete a category (blocked if products reference it)',
   })
-  remove(@Param('id') id: string) {
-    return this.categoryService.remove(id);
+  remove(@CurrentUser('sub') actorId: string, @Param('id') id: string) {
+    return this.categoryService.remove(id, actorId);
   }
 }

@@ -19,21 +19,43 @@ export class CategoryRepository extends BaseRepository<
   async findAllWithFilters(filters: {
     search?: string;
     status?: CategoryStatus;
+    featured?: boolean;
+    parentCategoryId?: string;
     topLevelOnly?: boolean;
   }) {
     return this.prisma.category.findMany({
       where: {
         ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.featured !== undefined
+          ? { featured: filters.featured }
+          : {}),
         ...(filters.topLevelOnly ? { parentCategoryId: null } : {}),
+        ...(filters.parentCategoryId
+          ? { parentCategoryId: filters.parentCategoryId }
+          : {}),
         ...(filters.search
           ? { name: { contains: filters.search, mode: 'insensitive' } }
           : {}),
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { name: 'asc' },
       include: {
         subCategories: true,
         _count: { select: { products: true } },
       },
+    });
+  }
+
+  /** Full nested tree — top-level categories with their children. Used by nav + parent pickers. */
+  async findAllTree() {
+    return this.prisma.category.findMany({
+      where: { parentCategoryId: null },
+      include: {
+        subCategories: {
+          include: { _count: { select: { products: true } } },
+        },
+        _count: { select: { products: true } },
+      },
+      orderBy: { name: 'asc' },
     });
   }
 
@@ -54,5 +76,12 @@ export class CategoryRepository extends BaseRepository<
 
   async countProducts(categoryId: string): Promise<number> {
     return this.prisma.product.count({ where: { categoryId } });
+  }
+
+  /** Used by CategoryService.remove() to block deletion while children exist. */
+  async countSubCategories(categoryId: string): Promise<number> {
+    return this.prisma.category.count({
+      where: { parentCategoryId: categoryId },
+    });
   }
 }

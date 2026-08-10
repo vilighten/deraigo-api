@@ -555,10 +555,19 @@ export class AuthService {
 
     const { roles, permissions } = flattenUserAccess(userWithRoles);
 
+    const membership = await this.prisma.userMembership.findFirst({
+      where: {
+        userId,
+        status: { in: ['ACTIVE', 'PENDING'] },
+      },
+      include: { plan: true },
+      orderBy: { createdAt: 'desc' },
+    });
+
     return {
       id: userWithRoles.id,
-      username: userWithRoles.username,
       email: userWithRoles.email,
+      username: userWithRoles.username,
       firstName: userWithRoles.profile?.firstName ?? '',
       lastName: userWithRoles.profile?.lastName ?? '',
       avatarUrl: userWithRoles.profile?.avatarUrl ?? null,
@@ -566,6 +575,17 @@ export class AuthService {
       twoFactorEnabled: userWithRoles.twoFactorEnabled,
       roles,
       permissions,
+      isMember: membership?.status === 'ACTIVE',
+      membership: membership
+        ? {
+            id: membership.id,
+            memberId: membership.memberId,
+            status: membership.status,
+            plan: membership.plan?.name,
+            endDate: membership.endDate,
+            rewardPoints: membership.rewardPoints,
+          }
+        : null,
       profile: userWithRoles.profile
         ? {
             firstName: userWithRoles.profile.firstName,

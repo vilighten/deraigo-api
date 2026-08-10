@@ -5,6 +5,7 @@ import {
   OtpPurpose,
   OtpStatus,
   User,
+  UserStatus,
   LoginMethod,
   LoginSurface,
 } from '../../../generated/prisma/client';
@@ -24,17 +25,6 @@ export interface UserWithAccess extends User {
     };
   }>;
 }
-
-// export const userWithAccessInclude = {
-//   profile: { select: { firstName: true, lastName: true, avatarUrl: true } },
-//   userRoles: {
-//     include: {
-//       role: {
-//         include: { rolePermissions: { include: { permission: true } } },
-//       },
-//     },
-//   },
-// } satisfies Prisma.UserInclude;
 
 export function flattenUserAccess(user: UserWithAccess): {
   roles: string[];
@@ -138,6 +128,7 @@ export class AuthRepository {
           password: params.passwordHash,
           isEmailVerified: true,
           emailVerifiedAt: new Date(),
+          status: UserStatus.ACTIVE,
         },
       });
 
@@ -148,14 +139,6 @@ export class AuthRepository {
           lastName: params.lastName,
         },
       });
-
-      const role = await tx.role.findFirst({ where: { name: 'MEMBER' } });
-      if (!role) {
-        throw new Error(
-          'Default role "MEMBER" not found. Run the seeder first.',
-        );
-      }
-      await tx.userRole.create({ data: { userId: user.id, roleId: role.id } });
 
       return {
         ...user,

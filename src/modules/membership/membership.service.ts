@@ -1,16 +1,20 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { PaymentProvider } from '../../generated/prisma/client';
 import { MembershipRepository } from './membership.repository';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
+import { SubscribeDto } from './dto/subscribe.dto';
+import { ListMembershipsQueryDto } from './dto/list-memberships-query.dto';
 
 @Injectable()
 export class MembershipService {
   constructor(private readonly membershipRepository: MembershipRepository) {}
+
+  // ---------- Plans ----------
 
   async findAllPlans(activeOnly = false) {
     return this.membershipRepository.findAllPlans(activeOnly);
@@ -34,32 +38,81 @@ export class MembershipService {
     return this.membershipRepository.update(id, { ...dto });
   }
 
+  // ---------- Member ----------
+
   async getMyMembership(userId: string) {
-    return this.membershipRepository.findActiveMembershipForUser(userId);
+    return this.membershipRepository.findCurrentMembershipForUser(userId);
   }
 
-  async subscribe(userId: string, planId: string) {
+  /**
+   * Free plan  → ACTIVE immediately
+   * Paid plan  → PENDING + PaymentTransaction (never activates here)
+   */
+  // CHANGED: removed the try/catch that string-matched err.message to
+  // re-throw the *same* exception types the repository already throws
+  // directly (ConflictException/NotFoundException are real Nest
+  // HttpExceptions — Nest handles them correctly on their own, nothing to
+  // translate). Dead code removed.
+  async subscribe(userId: string, planId: string, dto: SubscribeDto) {
     const plan = await this.membershipRepository.findPlanById(planId);
-    if (!plan || !plan.isActive)
+    if (!plan || !plan.isActive) {
       throw new NotFoundException('Plan not found or inactive');
+    }
 
-    const existing =
-      await this.membershipRepository.findActiveMembershipForUser(userId);
-    if (existing)
-      throw new ConflictException('User already has an active membership');
+    if (plan.price > 0 && !dto.provider) {
+      throw new BadRequestException('provider is required for a paid plan');
+    }
 
-    const memberId = await this.membershipRepository.generateMemberId();
-
-    return this.membershipRepository.subscribe({
+    const result = await this.membershipRepository.subscribe({
       userId,
       planId,
-      durationDays: plan.durationDays,
-      memberId,
+      provider: dto.provider as PaymentProvider | undefined,
     });
+
+    return result.payment
+      ? {
+          membership: result.membership,
+          payment: result.payment,
+          requiresPayment: true as const,
+        }
+      : { membership: result.membership, requiresPayment: false as const };
   }
 
-  async findAllMemberships(filters: { status?: string; search?: string }) {
-    return this.membershipRepository.findAllMemberships(filters as never);
+  /**
+   * Gateway webhook (TODO) or admin manual reconcile on success
+   */
+  async confirmPayment(paymentId: string) {
+    const result =
+      await this.membershipRepository.activateMembershipPayment(paymentId);
+    if (!result) {
+      throw new NotFoundException('Payment or membership not found');
+    }
+    return result;
+  }
+
+  async failPayment(paymentId: string, reason?: string) {
+    const result = await this.membershipRepository.failMembershipPayment(
+      paymentId,
+      reason,
+    );
+    if (!result) {
+      throw new NotFoundException('Payment or membership not found');
+    }
+    return result;
+  }
+
+  // ---------- Admin ----------
+
+  // NEW
+  async findMembershipDetail(id: string) {
+    const result = await this.membershipRepository.findMembershipDetail(id);
+    if (!result) throw new NotFoundException('Membership not found');
+    return result;
+  }
+
+  // CHANGED: takes the validated DTO directly now, no more manual enum check
+  async findAllMemberships(query: ListMembershipsQueryDto) {
+    return this.membershipRepository.findAllMemberships(query);
   }
 
   async cancelMembership(id: string) {

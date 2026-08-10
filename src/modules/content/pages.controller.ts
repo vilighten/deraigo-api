@@ -12,7 +12,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { PagesService } from './pages.service';
-import { CreatePageDto, UpdatePageDto } from './dto/page.dto';
+import { CreatePageDto, UpdatePageDto } from '../content/dto/page.dto';
 
 @ApiTags('Pages')
 @Controller({ path: 'pages', version: '1' })
@@ -30,6 +30,13 @@ export class PagesController {
   @Get('admin')
   findAllAdmin() {
     return this.pagesService.findAll(false);
+  }
+
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('admin/:id')
+  findByIdAdmin(@Param('id') id: string) {
+    return this.pagesService.findById(id);
   }
 
   @Public()

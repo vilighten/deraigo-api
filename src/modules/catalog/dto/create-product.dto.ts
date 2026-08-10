@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -8,8 +8,9 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-  Min,
+  IsUUID,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { CreateProductVariantDto } from './create-product-variant.dto';
@@ -20,12 +21,9 @@ export class CreateProductDto {
   @MaxLength(150)
   name!: string;
 
-  @ApiPropertyOptional({ example: 'performance-boxer-briefs' })
+  @ApiPropertyOptional({ description: 'Auto-generated from name if omitted' })
   @IsOptional()
   @IsString()
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.toLowerCase().trim() : value,
-  )
   slug?: string;
 
   @ApiPropertyOptional({ example: 'DR-BOX-001' })
@@ -47,6 +45,7 @@ export class CreateProductDto {
   @ApiPropertyOptional({ description: 'Category id' })
   @IsOptional()
   @IsString()
+  @IsUUID()
   categoryId?: string;
 
   @ApiPropertyOptional({ example: 'Deraigo' })
@@ -66,35 +65,30 @@ export class CreateProductDto {
   gender?: string;
 
   @ApiProperty({ example: 1499 })
-  @Type(() => Number)
   @IsNumber()
   @Min(0)
   price!: number;
 
   @ApiPropertyOptional({ example: 1999 })
   @IsOptional()
-  @Type(() => Number)
   @IsNumber()
   @Min(0)
   comparePrice?: number;
 
   @ApiPropertyOptional({ example: 800 })
   @IsOptional()
-  @Type(() => Number)
   @IsNumber()
   @Min(0)
   costPrice?: number;
 
   @ApiPropertyOptional({ default: 0 })
   @IsOptional()
-  @Type(() => Number)
   @IsInt()
   @Min(0)
   stock?: number;
 
   @ApiPropertyOptional({ default: 5 })
   @IsOptional()
-  @Type(() => Number)
   @IsInt()
   @Min(0)
   lowStockThreshold?: number;

@@ -70,6 +70,13 @@ export class ContentController {
     return this.contentService.findAllBlogs(query);
   }
 
+  @ApiBearerAuth('access-token')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('blog/admin/:id')
+  findBlogByIdAdmin(@Param('id') id: string) {
+    return this.contentService.findBlogById(id);
+  }
+
   @Public()
   @Get('blog/:slug')
   findBlogBySlug(@Param('slug') slug: string) {

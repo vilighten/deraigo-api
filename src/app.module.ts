@@ -32,17 +32,18 @@ import { LoginHistoryModule } from './modules/login-history/login-history.module
 import { AuditLogModule } from './modules/audit-logs/audit-log.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
+import { AttributesModule } from './modules/attributes/attributes.module';
 import { OrderModule } from './modules/orders/order.module';
 import { BagModule } from './modules/bag/bag.module';
 import { WishlistModule } from './modules/wishlist/wishlist.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
-import { CouponModule } from './modules/coupon/coupon.module';
-import { WalletModule } from './modules/wallet/wallet.module';
+import { CouponModule } from './modules/marketing/coupon.module';
+import { WalletModule } from './modules/finance/wallet.module';
 import { MembershipModule } from './modules/membership/membership.module';
 import { MediaModule } from './modules/media/media.module';
 import { ContentModule } from './modules/content/content.module';
 import { ShippingModule } from './modules/shipping/shipping.module';
-import { PagesModule } from './modules/pages/pages.module';
+import { PagesModule } from './modules/content/pages.module';
 import { SettingsModule } from './modules/settings/settings.module';
 
 @Module({
@@ -80,6 +81,7 @@ import { SettingsModule } from './modules/settings/settings.module';
     AuditLogModule,
     RolesModule,
     CatalogModule,
+    AttributesModule,
     OrderModule,
     BagModule,
     WishlistModule,

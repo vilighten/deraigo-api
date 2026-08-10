@@ -30,7 +30,10 @@ export class ShippingController {
 
   @Public()
   @Get('charge')
-  getCharge(@Query('city') city: string) {
+  getCharge(@Query('city') city: string, @Query('methodId') methodId?: string) {
+    if (methodId) {
+      return this.shippingService.getChargeForCityAndMethod(city, methodId);
+    }
     return this.shippingService.getChargeForCity(city);
   }
 
