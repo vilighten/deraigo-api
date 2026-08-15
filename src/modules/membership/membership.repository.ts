@@ -79,7 +79,7 @@ export class MembershipRepository extends BaseRepository<
     endDate.setDate(endDate.getDate() + plan.durationDays);
 
     // Free plan → ACTIVE immediately
-    if (plan.price <= 0) {
+    if (Number(plan.price) <= 0) {
       const membership = await this.prisma.userMembership.create({
         data: {
           userId: params.userId,

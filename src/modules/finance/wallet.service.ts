@@ -14,7 +14,7 @@ export class WalletService {
   constructor(
     private readonly walletRepository: WalletRepository,
     private readonly prisma: PrismaService,
-    private readonly settingsService: SettingsService, // add
+    private readonly settingsService: SettingsService,
   ) {}
 
   async getMyWallet(userId: string) {
@@ -26,10 +26,6 @@ export class WalletService {
     return this.walletRepository.findTransactions(wallet.id, page, limit);
   }
 
-  /**
-   * Credits a user's wallet - called by the referral system, admin
-   * adjustments, or order refunds. Never exposed directly to end users.
-   */
   async credit(userId: string, amount: number, source: string, note?: string) {
     return this.walletRepository.applyTransaction({
       userId,
@@ -43,8 +39,8 @@ export class WalletService {
   async requestWithdrawal(userId: string, dto: CreateWithdrawalDto) {
     const wallet = await this.walletRepository.findOrCreateForUser(userId);
 
-    const settings = await this.settingsService.get(); // replaces raw prisma call
-    const minAmount = settings?.minimumWithdrawalAmount ?? 1000;
+    const settings = await this.settingsService.get();
+    const minAmount = Number(settings?.minimumWithdrawalAmount ?? 1000);
     const feePercentage = settings?.withdrawalFeePercentage ?? 0;
 
     if (!settings?.withdrawalsEnabled) {
@@ -55,15 +51,13 @@ export class WalletService {
         `Minimum withdrawal amount is Rs. ${minAmount}`,
       );
     }
-    if (wallet.balance < dto.amount) {
+    if (Number(wallet.balance) < dto.amount) {
       throw new BadRequestException('Insufficient wallet balance');
     }
 
     const fee = (dto.amount * feePercentage) / 100;
 
     return this.prisma.executeInTransaction(async (tx) => {
-      // Reserve the funds immediately (debit now, refund if rejected later)
-      // so a user can't request multiple withdrawals exceeding their balance.
       await tx.wallet.update({
         where: { id: wallet.id },
         data: { balance: { decrement: dto.amount } },
@@ -117,12 +111,11 @@ export class WalletService {
     }
 
     if (dto.status === 'REJECTED') {
-      // Refund the reserved amount back to the wallet
       await this.walletRepository.applyTransaction({
         userId: withdrawal.userId,
         type: 'CREDIT',
         source: 'ADMIN_ADJUSTMENT',
-        amount: withdrawal.amount,
+        amount: Number(withdrawal.amount),
         note: `Withdrawal request rejected: ${dto.rejectedReason ?? 'No reason given'}`,
       });
     }

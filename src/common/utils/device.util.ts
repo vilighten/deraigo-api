@@ -16,6 +16,23 @@ export interface ParsedDeviceInfo {
   city: string | null;
 }
 
+/** ua-parser-js reports 'mobile' | 'tablet' | 'console' | 'smarttv' | 'wearable' | undefined (desktop). */
+function mapDeviceType(uaDeviceType: string | undefined): DeviceType {
+  switch (uaDeviceType) {
+    case 'mobile':
+      return DeviceType.MOBILE;
+    case 'tablet':
+      return DeviceType.TABLET;
+    case undefined:
+      // ua-parser-js leaves this undefined for regular desktop browsers —
+      // NOT "unknown". Only fall through to UNKNOWN for the exotic types
+      // (console/smarttv/wearable/embedded) that don't map to our enum.
+      return DeviceType.DESKTOP;
+    default:
+      return DeviceType.UNKNOWN;
+  }
+}
+
 /**
  * Extracts device/browser/OS/IP info from an incoming request for
  * Session and LoginHistory records.
@@ -42,7 +59,7 @@ export function extractDeviceInfo(request: Request): ParsedDeviceInfo {
       deviceParts.length > 0
         ? deviceParts.join(' ')
         : (result.device.type ?? 'Unknown Device'),
-    deviceType: DeviceType.DESKTOP,
+    deviceType: mapDeviceType(result.device.type),
     operatingSystem: result.os.name
       ? `${result.os.name} ${result.os.version ?? ''}`.trim()
       : null,

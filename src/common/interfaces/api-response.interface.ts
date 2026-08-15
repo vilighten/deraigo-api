@@ -20,6 +20,14 @@ export interface ApiErrorResponse {
   requestId?: string;
 }
 
+/**
+ * Request-scoped shape attached to `req.user` by JwtStrategy. Deliberately
+ * flat (roles/permissions baked in at token-issue time) rather than a
+ * live DB lookup per request — see auth.service.ts doc comment on the
+ * trade-off this implies for permission-change propagation delay.
+ * `surface` IS a live lookup though (from Session, not the JWT) — see
+ * token-payload.interface.ts for why that one field is treated differently.
+ */
 export interface AuthenticatedUserPayload {
   sub: string;
   username: string;
@@ -27,4 +35,5 @@ export interface AuthenticatedUserPayload {
   roles: string[];
   permissions: string[];
   sessionId?: string;
+  surface?: string;
 }

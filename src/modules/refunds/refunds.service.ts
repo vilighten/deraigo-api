@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { WalletService } from '../finance/wallet.service';
-import { AuditLogService } from '../audit-logs/audit-log.service';
+import { AuditLogService } from '../../core/audit-logs/audit-log.service';
 import { CreateRefundDto, ProcessRefundDto } from './dto/refund.dto';
 
 @Injectable()
@@ -59,7 +59,7 @@ export class RefundsService {
       },
     });
     const alreadyRefunded = existingRefunds.reduce(
-      (sum, r) => sum + r.amount,
+      (sum, r) => sum + Number(r.amount),
       0,
     );
 
@@ -122,7 +122,6 @@ export class RefundsService {
       return updated;
     }
 
-    // APPROVED path
     return this.prisma.executeInTransaction(async (tx) => {
       const updated = await tx.orderRefund.update({
         where: { id },
@@ -133,24 +132,22 @@ export class RefundsService {
         },
       });
 
-      // Credit wallet if that's the chosen method and the order belongs
-      // to a registered (non-guest) user - guest orders have no wallet
-      // to credit, so ORIGINAL_PAYMENT/BANK_TRANSFER stay manual/external.
       if (refund.refundMethod === 'WALLET_CREDIT' && refund.order.userId) {
         await this.walletService.credit(
           refund.order.userId,
-          refund.amount,
+          Number(refund.amount),
           'REFUND',
           `Refund for order ${refund.order.orderNumber}`,
         );
       }
 
-      // If the full order amount is refunded, reflect that on the order itself.
       const totalRefunded = await tx.orderRefund.aggregate({
         where: { orderId: refund.orderId, status: 'PROCESSED' },
         _sum: { amount: true },
       });
-      if ((totalRefunded._sum.amount ?? 0) >= Number(refund.order.total)) {
+      if (
+        Number(totalRefunded._sum.amount ?? 0) >= Number(refund.order.total)
+      ) {
         await tx.order.update({
           where: { id: refund.orderId },
           data: { paymentStatus: 'REFUNDED' },

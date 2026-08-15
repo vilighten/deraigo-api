@@ -33,7 +33,8 @@ export class BagRepository {
 
   async recalculate(bagId: string) {
     const items = await this.prisma.bagItem.findMany({ where: { bagId } });
-    const subtotal = items.reduce((sum, i) => sum + i.subtotal, 0);
+
+    const subtotal = items.reduce((sum, i) => sum + Number(i.subtotal), 0);
     const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
 
     return this.prisma.bag.update({

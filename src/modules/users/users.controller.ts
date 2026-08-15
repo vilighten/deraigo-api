@@ -12,8 +12,8 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../../common/decorators/roles.decorator';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../core/rbac/decorators/roles.decorator';
+import { CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { UsersService } from './users.service';
 import { CreateUserDto, UpdateUserDto } from './dto/user-management.dto';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto';

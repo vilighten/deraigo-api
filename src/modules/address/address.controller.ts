@@ -11,8 +11,8 @@ import {
   Put,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../core/auth/decorators/current-user.decorator';
+import { Roles } from '../../core/rbac/decorators/roles.decorator';
 import { AddressService } from './address.service';
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
 

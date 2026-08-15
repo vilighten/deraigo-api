@@ -22,11 +22,9 @@ export default () => ({
 
   cors: {
     origins: (process.env.CORS_ORIGINS ?? '').split(',').filter(Boolean),
-
     extraOrigins: process.env.CORS_EXTRA_ORIGINS
       ? process.env.CORS_EXTRA_ORIGINS.split(',').map((origin) => origin.trim())
       : [],
-
     credentials: process.env.CORS_CREDENTIALS === 'true',
   },
 
@@ -49,28 +47,23 @@ export default () => ({
       secret: process.env.JWT_ACCESS_SECRET,
       expires: process.env.JWT_ACCESS_EXPIRES,
     },
-
     refresh: {
       secret: process.env.JWT_REFRESH_SECRET,
       expires: process.env.JWT_REFRESH_EXPIRES,
       rememberMeExpires: process.env.JWT_REFRESH_REMEMBER_ME_EXPIRES,
     },
-
     register: {
       secret: process.env.JWT_REGISTER_SECRET,
       expires: process.env.JWT_REGISTER_EXPIRES,
     },
-
     passwordReset: {
       secret: process.env.JWT_PASSWORD_RESET_SECRET,
       expires: process.env.JWT_PASSWORD_RESET_EXPIRES,
     },
-
     twoFactor: {
       secret: process.env.JWT_TWO_FACTOR_SECRET,
       expires: process.env.JWT_TWO_FACTOR_EXPIRES,
     },
-
     issuer: process.env.JWT_ISSUER,
     audience: process.env.JWT_AUDIENCE,
     algorithm: process.env.JWT_ALGORITHM,
@@ -79,13 +72,10 @@ export default () => ({
   cookie: {
     refreshCookieName: process.env.REFRESH_COOKIE_NAME,
     secret: process.env.COOKIE_SECRET,
-
     secure: process.env.COOKIE_SECURE === 'true',
     httpOnly: process.env.COOKIE_HTTP_ONLY === 'true',
-
     sameSite: process.env.COOKIE_SAME_SITE,
     domain: process.env.COOKIE_DOMAIN,
-
     maxAge: process.env.COOKIE_MAX_AGE,
     rememberMeMaxAge: process.env.COOKIE_REMEMBER_ME_MAX_AGE,
   },
@@ -94,6 +84,7 @@ export default () => ({
     bcryptRounds: Number(process.env.BCRYPT_ROUNDS),
     maxLoginAttempts: Number(process.env.MAX_LOGIN_ATTEMPTS),
     loginLockDuration: process.env.LOGIN_LOCK_DURATION,
+    fieldEncryptionKey: process.env.FIELD_ENCRYPTION_KEY,
   },
 
   otp: {
@@ -106,13 +97,30 @@ export default () => ({
   },
 
   mail: {
+    provider: process.env.EMAIL_PROVIDER,
     resendApiKey: process.env.RESEND_API_KEY,
-
     from: {
       auth: process.env.EMAIL_FROM_AUTH,
       support: process.env.EMAIL_FROM_SUPPORT,
       orders: process.env.EMAIL_FROM_ORDERS,
     },
+    ses: {
+      region: process.env.SES_REGION,
+      accessKey: process.env.SES_ACCESS_KEY,
+      secretKey: process.env.SES_SECRET_KEY,
+    },
+  },
+
+  sms: {
+    provider: process.env.SMS_PROVIDER ?? 'twilio',
+    twilio: {
+      accountSid: process.env.TWILIO_ACCOUNT_SID,
+      authToken: process.env.TWILIO_AUTH_TOKEN,
+    },
+  },
+
+  push: {
+    fcmServerKey: process.env.FCM_SERVER_KEY,
   },
 
   throttle: {
@@ -120,17 +128,14 @@ export default () => ({
       ttl: Number(process.env.THROTTLE_TTL),
       limit: Number(process.env.THROTTLE_LIMIT),
     },
-
     rateLimit: {
       window: process.env.RATE_LIMIT_WINDOW,
       max: Number(process.env.RATE_LIMIT_MAX),
     },
-
     auth: {
       window: process.env.AUTH_RATE_LIMIT_WINDOW,
       max: Number(process.env.AUTH_RATE_LIMIT_MAX),
     },
-
     otp: {
       window: process.env.OTP_RATE_LIMIT_WINDOW,
       max: Number(process.env.OTP_RATE_LIMIT_MAX),
@@ -139,11 +144,9 @@ export default () => ({
 
   upload: {
     provider: process.env.UPLOAD_PROVIDER,
-
     local: {
       directory: process.env.UPLOAD_LOCAL_DIR,
     },
-
     cloudinary: {
       cloudName: process.env.CLOUDINARY_CLOUD_NAME,
       apiKey: process.env.CLOUDINARY_API_KEY,
@@ -152,14 +155,12 @@ export default () => ({
       uploadPreset: process.env.CLOUDINARY_UPLOAD_PRESET,
       url: process.env.CLOUDINARY_URL,
     },
-
     s3: {
       bucket: process.env.AWS_S3_BUCKET,
       region: process.env.AWS_S3_REGION,
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
-
     limits: {
       maxFileSizeMb: Number(process.env.MAX_FILE_SIZE_MB),
       maxFilesPerUpload: Number(process.env.MAX_FILES_PER_UPLOAD),
@@ -176,7 +177,6 @@ export default () => ({
   swagger: {
     enabled: process.env.ENABLE_SWAGGER,
     path: process.env.SWAGGER_PATH,
-
     username: process.env.SWAGGER_USERNAME,
     password: process.env.SWAGGER_PASSWORD,
   },

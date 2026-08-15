@@ -37,17 +37,19 @@ export class BagService {
       where: {
         bagId: bag.id,
         productId: dto.productId,
-        size: dto.size,
-        color: dto.color,
+        sizeName: dto.size ?? null,
+        colorName: dto.color ?? null,
       },
     });
+
+    const price = Number(product.price);
 
     if (existing) {
       await this.prisma.bagItem.update({
         where: { id: existing.id },
         data: {
           quantity: existing.quantity + dto.quantity,
-          subtotal: product.price * (existing.quantity + dto.quantity),
+          subtotal: price * (existing.quantity + dto.quantity),
         },
       });
     } else {
@@ -58,11 +60,11 @@ export class BagService {
           name: product.name,
           image: product.thumbnail,
           sku: product.sku,
-          size: dto.size,
-          color: dto.color,
+          sizeName: dto.size,
+          colorName: dto.color,
           quantity: dto.quantity,
           price: product.price,
-          subtotal: product.price * dto.quantity,
+          subtotal: price * dto.quantity,
         },
       });
     }
@@ -82,7 +84,10 @@ export class BagService {
 
     await this.prisma.bagItem.update({
       where: { id: itemId },
-      data: { quantity: dto.quantity, subtotal: item.price * dto.quantity },
+      data: {
+        quantity: dto.quantity,
+        subtotal: Number(item.price) * dto.quantity,
+      },
     });
 
     await this.bagRepository.recalculate(item.bagId);

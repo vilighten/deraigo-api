@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Roles } from '../../core/rbac/decorators/roles.decorator';
 import { DashboardService } from './dashboard.service';
 
 @ApiTags('Dashboard')

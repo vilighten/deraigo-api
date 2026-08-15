@@ -37,7 +37,7 @@ export class ShippingService {
     const zone = await this.prisma.shippingZone.findFirst({
       where: {
         isActive: true,
-        cities: { has: city },
+        cities: { some: { name: city } },
       },
       include: {
         rates: {
@@ -49,13 +49,12 @@ export class ShippingService {
     });
 
     if (zone?.rates?.length) {
-      // Prefer STANDARD method if available, otherwise cheapest rate
       const standard = zone.rates.find((r) => r.method?.type === 'STANDARD');
-      return (standard ?? zone.rates[0]).price;
+      return Number((standard ?? zone.rates[0]).price);
     }
 
     const settings = await this.prisma.setting.findFirst();
-    return settings?.shippingCharges ?? 0;
+    return Number(settings?.shippingCharges ?? 0);
   }
 
   async getChargeForCityAndMethod(
@@ -65,13 +64,13 @@ export class ShippingService {
     const zone = await this.prisma.shippingZone.findFirst({
       where: {
         isActive: true,
-        cities: { has: city },
+        cities: { some: { name: city } },
       },
     });
 
     if (!zone) {
       const settings = await this.prisma.setting.findFirst();
-      return settings?.shippingCharges ?? 0;
+      return Number(settings?.shippingCharges ?? 0);
     }
 
     const rate = await this.prisma.shippingRate.findFirst({
@@ -83,10 +82,10 @@ export class ShippingService {
       orderBy: { price: 'asc' },
     });
 
-    if (rate) return rate.price;
+    if (rate) return Number(rate.price);
 
     const settings = await this.prisma.setting.findFirst();
-    return settings?.shippingCharges ?? 0;
+    return Number(settings?.shippingCharges ?? 0);
   }
 
   async create(dto: CreateShippingZoneDto) {

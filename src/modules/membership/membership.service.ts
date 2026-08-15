@@ -59,7 +59,7 @@ export class MembershipService {
       throw new NotFoundException('Plan not found or inactive');
     }
 
-    if (plan.price > 0 && !dto.provider) {
+    if (Number(plan.price) > 0 && !dto.provider) {
       throw new BadRequestException('provider is required for a paid plan');
     }
 

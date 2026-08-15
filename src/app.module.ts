@@ -1,13 +1,21 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD, APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import {
+  APP_GUARD,
+  APP_FILTER,
+  APP_INTERCEPTOR,
+  Reflector,
+} from '@nestjs/core';
+import { ClassSerializerInterceptor } from '@nestjs/common';
+import { LoggerErrorInterceptor } from 'nestjs-pino';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
+import type Redis from 'ioredis';
 
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
-
-import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
-import { RolesGuard } from './common/guards/roles.guard';
+import { JwtAuthGuard } from './core/auth/guards/jwt-auth.guard';
+import { RolesGuard } from './core/rbac/guards/roles.guard';
 
 import configuration from './config/configuration';
 import { validate } from './config/env.validation';
@@ -15,94 +23,157 @@ import { validate } from './config/env.validation';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
-import { LoggerModule } from './logger/logger.module';
-import { SystemModule } from './system/system.module';
-import { HealthModule } from './health/health.module';
+// ---------- Core / Infrastructure ----------
+import { LoggerModule } from './core/logger/logger.module';
+import { REDIS_CLIENT } from './core/redis/redis.provider';
+import { RedisModule } from './core/redis/redis.module';
 import { PrismaModule } from './database/prisma/prisma.module';
-import { RedisModule } from './redis/redis.module';
-import { MailModule } from './mail/mail.module';
-import { NotificationsModule } from './modules/notifications/notifications.module';
-import { StorageModule } from './storage/storage.module';
-import { AuthModule } from './modules/auth/auth.module';
+import { DatabaseModule } from './database/database.module';
+import { RateLimitModule } from './core/rate-limit/rate-limit.module';
+import { CacheModule } from './core/cache/cache.module';
+import { AuditLogModule } from './core/audit-logs/audit-log.module';
+import { NotificationsModule } from './core/notifications/notifications.module';
+import { AuthModule } from './core/auth/auth.module';
+import { RbacModule } from './core/rbac/rbac.module';
+import { RolesModule } from './core/rbac/roles/roles.module';
+import { FeatureFlagsModule } from './core/feature-flags/feature-flags.module';
+import { FilesModule } from './core/files/files.module';
+import { SearchModule } from './core/search/search.module';
+import { MailModule } from './core/notifications/mail/mail.module';
+// import { JobsModule } from './core/jobs/jobs.module';
+// import { WebhooksModule } from './core/webhooks/webhooks.module';
+// import { ComplianceModule } from './core/compliance/compliance.module';
+import { TaxModule } from './core/tax/tax.module';
+import { SystemModule } from './core/system/system.module';
+import { HealthModule } from './core/system/health/health.module';
+
+// ---------- Business Domains ----------
 import { UsersModule } from './modules/users/users.module';
 import { ProfileModule } from './modules/profile/profile.module';
 import { AddressModule } from './modules/address/address.module';
 import { SessionsModule } from './modules/sessions/sessions.module';
 import { LoginHistoryModule } from './modules/login-history/login-history.module';
-import { AuditLogModule } from './modules/audit-logs/audit-log.module';
-import { RolesModule } from './modules/roles/roles.module';
+
+import { CustomersModule } from './modules/customers/customers.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { AttributesModule } from './modules/attributes/attributes.module';
 import { OrderModule } from './modules/orders/order.module';
 import { BagModule } from './modules/bag/bag.module';
 import { WishlistModule } from './modules/wishlist/wishlist.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
+
 import { CouponModule } from './modules/marketing/coupon.module';
 import { WalletModule } from './modules/finance/wallet.module';
 import { MembershipModule } from './modules/membership/membership.module';
+
 import { MediaModule } from './modules/media/media.module';
 import { ContentModule } from './modules/content/content.module';
-import { ShippingModule } from './modules/shipping/shipping.module';
 import { PagesModule } from './modules/content/pages.module';
+import { ShippingModule } from './modules/shipping/shipping.module';
 import { SettingsModule } from './modules/settings/settings.module';
 
 @Module({
   imports: [
+    // -------------------- Config --------------------
     ConfigModule.forRoot({
       isGlobal: true,
       load: [configuration],
       validate,
       envFilePath: ['.env'],
     }),
-    LoggerModule,
+
+    // -------------------- Rate Limiting (Perimeter) --------------------
     ThrottlerModule.forRootAsync({
-      useFactory: () => ({
+      imports: [RedisModule],
+      inject: [REDIS_CLIENT],
+      useFactory: (redis: Redis) => ({
         throttlers: [
-          {
-            ttl: parseInt(process.env.THROTTLE_TTL ?? '60', 10) * 1000,
-            limit: parseInt(process.env.THROTTLE_LIMIT ?? '100', 10),
-          },
+          { name: 'short', ttl: 1000, limit: 8 },
+          { name: 'medium', ttl: 10000, limit: 40 },
+          { name: 'long', ttl: 60000, limit: 150 },
         ],
+        storage: new ThrottlerStorageRedisService(redis),
       }),
     }),
-    SystemModule,
-    HealthModule,
-    PrismaModule,
+
+    // -------------------- Core Infrastructure --------------------
+    LoggerModule,
     RedisModule,
+    PrismaModule,
+    DatabaseModule,
+    RateLimitModule,
+    CacheModule,
+    AuditLogModule,
     MailModule,
     NotificationsModule,
-    StorageModule,
+    RbacModule,
+    FeatureFlagsModule,
+    FilesModule,
+    SearchModule,
+    // JobsModule,
+    // WebhooksModule,
+    // ComplianceModule,
+    TaxModule,
+    SystemModule,
+    HealthModule,
+
+    // -------------------- Auth & Access Control --------------------
     AuthModule,
+    RolesModule,
+
+    // -------------------- Identity Domain --------------------
     UsersModule,
     ProfileModule,
     AddressModule,
     SessionsModule,
     LoginHistoryModule,
-    AuditLogModule,
-    RolesModule,
+
+    // -------------------- Commerce Domain --------------------
+    CustomersModule,
     CatalogModule,
     AttributesModule,
     OrderModule,
     BagModule,
     WishlistModule,
     ReviewsModule,
+
+    // -------------------- Marketing & Finance --------------------
     CouponModule,
     WalletModule,
     MembershipModule,
+
+    // -------------------- Content & Platform --------------------
     MediaModule,
     ContentModule,
     PagesModule,
     ShippingModule,
     SettingsModule,
   ],
+
   controllers: [AppController],
+
   providers: [
     AppService,
+
+    // ==================== GUARDS (order matters) ====================
+    // 1. ThrottlerGuard   → Perimeter rate limiting
+    // 2. JwtAuthGuard     → Populates request.user
+    // 3. RolesGuard       → Reads request.user for RBAC
     { provide: APP_GUARD, useClass: ThrottlerGuard },
-    { provide: APP_FILTER, useClass: GlobalExceptionFilter },
-    { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+
+    // ==================== FILTERS & INTERCEPTORS ====================
+    { provide: APP_FILTER, useClass: GlobalExceptionFilter },
+
+    { provide: APP_INTERCEPTOR, useClass: LoggerErrorInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
+    {
+      provide: APP_INTERCEPTOR,
+      useFactory: (reflector: Reflector) =>
+        new ClassSerializerInterceptor(reflector),
+      inject: [Reflector],
+    },
   ],
 })
 export class AppModule {}

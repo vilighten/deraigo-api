@@ -15,7 +15,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { Public } from '../../common/decorators/public.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Roles } from '../../core/rbac/decorators/roles.decorator';
 import { PrismaService } from '../../database/prisma/prisma.service';
 
 class CreateSizeDto {

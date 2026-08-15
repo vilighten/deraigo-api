@@ -35,7 +35,11 @@ export class ProductRepository extends BaseRepository<
             OR: [
               { name: { contains: filters.search, mode: 'insensitive' } },
               { sku: { contains: filters.search, mode: 'insensitive' } },
-              { brand: { contains: filters.search, mode: 'insensitive' } },
+              {
+                brand: {
+                  name: { contains: filters.search, mode: 'insensitive' },
+                },
+              },
             ],
           }
         : {}),

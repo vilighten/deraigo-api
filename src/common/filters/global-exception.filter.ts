@@ -7,7 +7,6 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-
 import { Prisma } from '../../generated/prisma/client';
 import { ApiErrorResponse } from '../interfaces/api-response.interface';
 
@@ -16,11 +15,16 @@ interface NormalizedError {
   message: string;
   error: string;
   errors?: Array<{ field: string; message: string }>;
+  internalMessage?: string;
 }
+
+const isProduction = process.env.NODE_ENV === 'production';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(GlobalExceptionFilter.name);
+  private static readonly SERVER_ERROR_THRESHOLD: number =
+    HttpStatus.INTERNAL_SERVER_ERROR;
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
@@ -40,9 +44,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       requestId: (request as unknown as { id?: string }).id,
     };
 
-    if (normalized.statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    if (normalized.statusCode >= GlobalExceptionFilter.SERVER_ERROR_THRESHOLD) {
       this.logger.error(
-        `${request.method} ${request.url} -> ${normalized.statusCode} ${normalized.message}`,
+        `${request.method} ${request.url} -> ${normalized.statusCode} ${
+          normalized.internalMessage ?? normalized.message
+        }`,
         exception instanceof Error ? exception.stack : undefined,
       );
     } else {
@@ -71,10 +77,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           statusCode: status,
           message: isValidationArray
             ? 'Validation failed'
-            : ((rawMessage as string) ?? exception.message),
+            : (rawMessage ?? exception.message),
           error: bodyObj.error ?? exception.name,
           errors: isValidationArray
-            ? this.mapValidationMessages(rawMessage as string[])
+            ? this.mapValidationMessages(rawMessage)
             : undefined,
         };
       }
@@ -98,10 +104,33 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       };
     }
 
+    if (exception instanceof Prisma.PrismaClientInitializationError) {
+      return {
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        message: 'Service temporarily unavailable — please try again shortly',
+        error: 'DatabaseUnavailable',
+        internalMessage: exception.message,
+      };
+    }
+
+    if (exception instanceof Prisma.PrismaClientUnknownRequestError) {
+      return {
+        statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
+        message: this.publicMessage('Internal server error', exception.message),
+        error: 'UnknownDatabaseError',
+        internalMessage: exception.message,
+      };
+    }
+
     return {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-      message: 'Internal server error',
+      message: this.publicMessage(
+        'Internal server error',
+        exception instanceof Error ? exception.message : undefined,
+      ),
       error: 'InternalServerError',
+      internalMessage:
+        exception instanceof Error ? exception.message : undefined,
     };
   }
 
@@ -119,9 +148,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
       case 'P2025':
         return {
-          statusCode: HttpStatus.NOT_FOUND,
-          message: 'Requested record was not found',
-          error: 'RecordNotFound',
+          statusCode: HttpStatus.CONFLICT,
+          message:
+            'Record not found or was modified concurrently — please retry.',
+          error: 'RecordConflict',
         };
       case 'P2003':
         return {
@@ -129,11 +159,24 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           message: 'Related record does not exist',
           error: 'ForeignKeyConstraintViolation',
         };
+      case 'P2014':
+        return {
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: 'This change would break a required relation',
+          error: 'RelationViolation',
+        };
+      case 'P2016':
+        return {
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: 'Malformed database query',
+          error: 'QueryInterpretationError',
+        };
       default:
         return {
           statusCode: HttpStatus.BAD_REQUEST,
           message: 'Database request error',
           error: `Prisma:${exception.code}`,
+          internalMessage: exception.message,
         };
     }
   }
@@ -145,5 +188,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       const [field] = msg.split(' ');
       return { field, message: msg };
     });
+  }
+
+  /**
+   * In production, unexpected/internal errors never leak their real message
+   * to the client (could contain DB schema, file paths, etc). In dev, the
+   * real message is shown to speed up debugging.
+   */
+  private publicMessage(fallback: string, real?: string): string {
+    if (isProduction || !real) return fallback;
+    return real;
   }
 }

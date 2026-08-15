@@ -87,6 +87,7 @@ export async function seedRbac(prisma: PrismaClient): Promise<void> {
       skipDuplicates: true,
     });
   }
+
   logger.log(
     `Seeded ${catalog.length} permissions across ${Object.keys(ROLES).length} roles.`,
   );

@@ -1,13 +1,13 @@
 // =============================================================================
-// PRISMA SCHEMA — Deraigo
+// PRISMA SCHEMA — Deraigo (FINAL)
 // =============================================================================
 // Single-file schema for:
 //   • deraigo-store   (public storefront)
-//   • deraigo-portal  (Insider member portal + Admin)
+//   • deraigo-insider (Insider member portal)
+//   • deraigo-admin   (Admin / staff portal)
 // Served by deraigo-api (NestJS).
 //
-// Modules (top-to-bottom mirrors backend/frontend structure):
-//
+// Modules:
 //  1. Identity & Access (RBAC)
 //  2. Profile & Location
 //  3. Security & Sessions
@@ -15,15 +15,16 @@
 //  5. Catalog & Inventory
 //  6. Cart (Bag)
 //  7. Orders, Returns & Refunds
-//  8. Coupons & Marketing
+//  8. Coupons & Marketing (+ Flash Sales, Affiliates)
 //  9. Membership & Loyalty
-// 10. Finance (Wallet, Gift Cards, Withdrawals, Payments, Invoices)
+// 10. Finance (Wallet, Store Credit, Gift Cards, Withdrawals, Payments, Invoices, Tax)
 // 11. Notifications & Preferences
 // 12. Media & File Storage
-// 13. CMS & Content
+// 13. CMS & Content (+ Announcements)
 // 14. Support
 // 15. Shipping
-// 16. Platform & System
+// 16. Platform & System (+ Compliance)
+// 17. Channels & Webhooks
 //
 // Rule: a new model/enum goes under the section it belongs to.
 // Never scatter a module's fields across unrelated sections.
@@ -79,6 +80,11 @@ enum DeviceType {
   UNKNOWN
 }
 
+enum UserType {
+  CUSTOMER
+  STAFF
+}
+
 enum Gender {
   MALE
   FEMALE
@@ -96,6 +102,9 @@ model User {
 
   provider   AccountProvider @default(LOCAL)
   providerId String?
+
+  type         UserType @default(CUSTOMER)
+  isSuperAdmin Boolean  @default(false)
 
   status UserStatus @default(PENDING_VERIFICATION)
 
@@ -123,6 +132,9 @@ model User {
   deletedByUser User?     @relation("UserDeletedBy", fields: [deletedBy], references: [id])
   usersDeleted  User[]    @relation("UserDeletedBy")
 
+  // Segmentation
+  customerGroups CustomerGroup[]
+
   // Relations
   userRoles              UserRole[]
   profile                Profile?
@@ -140,6 +152,7 @@ model User {
   reviews                Review[]
   wishlist               Wishlist[]
   wallet                 Wallet?
+  storeCredits           StoreCredit[]
   withdrawals            WithdrawalRequest[]
   blogs                  Blog[]
   returnRequests         ReturnRequest[]
@@ -153,12 +166,18 @@ model User {
   supportTickets         SupportTicket[]
   assignedTickets        SupportTicket[]         @relation("TicketAssignee")
   ticketMessages         SupportTicketMessage[]
+  affiliate              Affiliate?
+  consentLogs            ConsentLog[]
+  dataDeletionRequests   DataDeletionRequest[]
+  pushTokens             PushToken[]
+  invoices               Invoice[]
+  pages                  Page[]
 
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  pushTokens PushToken[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([status])
+  @@index([type])
   @@index([provider, providerId])
   @@index([email, isEmailVerified])
   @@index([deletedAt])
@@ -166,7 +185,7 @@ model User {
   @@map("users")
 }
 
-/// Staff/admin roles only. Insider access is gated by UserMembership.
+/// Admin/staff roles only. Insider access is gated by UserMembership.
 model Role {
   id          String    @id @default(uuid())
   name        String    @unique
@@ -244,6 +263,8 @@ model Profile {
   bio         String?
   gender      Gender?   @default(UNSPECIFIED)
   dob         DateTime?
+  /// PII: must be encrypted at the application layer (e.g. AES-256-GCM)
+  /// before this column is written. Never log or return in plaintext.
   cnic        String?   @unique
   socialLinks Json?
   timezone    String?   @default("UTC")
@@ -308,6 +329,7 @@ model Country {
   @@map("countries")
 }
 
+/// Also doubles as "province" for tax purposes — see TaxRate in Module 10.
 model State {
   id        String   @id @default(uuid())
   name      String
@@ -318,6 +340,7 @@ model State {
   cities    City[]
   profiles  Profile[]
   addresses Address[]
+  taxRates  TaxRate[]
 
   @@unique([name, countryId])
   @@map("states")
@@ -332,8 +355,10 @@ model City {
   country   Country? @relation(fields: [countryId], references: [id])
   createdAt DateTime @default(now())
 
-  profiles  Profile[]
-  addresses Address[]
+  profiles       Profile[]
+  addresses      Address[]
+  shippingZone   ShippingZone? @relation(fields: [shippingZoneId], references: [id])
+  shippingZoneId String?
 
   @@unique([name, stateId])
   @@map("cities")
@@ -354,12 +379,19 @@ enum AuditAction {
   OTHER
 }
 
+/// NOTE: Session is the single source of truth for "is this login still valid".
+/// RefreshToken exists only for rotation/replay-detection bookkeeping and
+/// should always be written in the same transaction as its parent Session.
+/// A revoked Session must also revoke its RefreshToken rows.
+/// Service layer MUST implement rotate-on-use + reuse detection: if a
+/// revoked RefreshToken is presented again, revoke the entire Session chain
+/// immediately (signals token theft).
 model Session {
   id     String @id @default(uuid())
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  refreshTokenHash String
+  refreshTokenHash String       @unique
   loginSurface     LoginSurface @default(CLIENT)
   loginMethod      LoginMethod  @default(PASSWORD)
 
@@ -387,6 +419,7 @@ model Session {
   loggedOutBy   String?
 
   loginHistories LoginHistory[]
+  refreshTokens  RefreshToken[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -403,6 +436,7 @@ model RefreshToken {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokenHash String    @unique
   sessionId String?
+  session   Session?  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   revoked   Boolean   @default(false)
   revokedAt DateTime?
@@ -516,6 +550,9 @@ model EmailVerification {
   @@map("email_verifications")
 }
 
+/// Service layer MUST rate-limit OTP requests per identifier+purpose
+/// (e.g. max 1 per 60s, max 5 per hour) — this table logs attempts but
+/// does not enforce cooldown itself.
 model OtpLog {
   id         String     @id @default(uuid())
   userId     String?
@@ -547,6 +584,25 @@ enum ProductStatus {
   ARCHIVED
 }
 
+enum StockMovementType {
+  ADJUSTMENT
+  SALE
+  RETURN
+  RESTOCK
+  DAMAGE
+  RESERVE
+  RELEASE
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+enum StockTransferStatus {
+  PENDING
+  IN_TRANSIT
+  COMPLETED
+  CANCELLED
+}
+
 // -- Inventory --
 
 model Warehouse {
@@ -555,22 +611,90 @@ model Warehouse {
   address   String?
   city      String?
   isActive  Boolean  @default(true)
+  isDefault Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  stocks         WarehouseStock[]
+  stockMovements StockMovement[]
+  transfersFrom  StockTransfer[]  @relation("TransferFrom")
+  transfersTo    StockTransfer[]  @relation("TransferTo")
 
   @@map("warehouses")
 }
 
-model StockTransfer {
-  id              String   @id @default(uuid())
-  productId       String
-  fromWarehouseId String?
-  toWarehouseId   String?
-  quantity        Int
-  status          String   @default("PENDING")
-  createdAt       DateTime @default(now())
+/// Per-warehouse, per-variant live stock balance — the source of truth once
+/// more than one warehouse is active. `reserved` holds quantity earmarked
+/// for unconfirmed checkouts so it isn't sold twice. ProductVariant.stock
+/// stays as a fast-read aggregate the service layer keeps in sync.
+model WarehouseStock {
+  id          String    @id @default(uuid())
+  warehouseId String
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
 
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  quantity Int @default(0)
+  reserved Int @default(0) // held for unconfirmed orders
+
+  /// Optimistic-locking token — reserve/release during checkout is a
+  /// classic concurrent-write hotspot; check-and-increment this inside the
+  /// same DB transaction as any quantity/reserved change.
+  version Int @default(0)
+
+  updatedAt DateTime @updatedAt
+
+  @@unique([warehouseId, variantId])
+  @@index([variantId])
+  @@map("warehouse_stocks")
+}
+
+/// References variant (not bare productId) with real relations to
+/// Warehouse on both ends instead of loose strings.
+model StockTransfer {
+  id String @id @default(uuid())
+
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+
+  fromWarehouseId String?
+  fromWarehouse   Warehouse? @relation("TransferFrom", fields: [fromWarehouseId], references: [id])
+
+  toWarehouseId String?
+  toWarehouse   Warehouse? @relation("TransferTo", fields: [toWarehouseId], references: [id])
+
+  quantity Int
+  status   StockTransferStatus @default(PENDING)
+  note     String?
+
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  @@index([variantId])
+  @@index([status])
   @@map("stock_transfers")
+}
+
+/// Append-only audit ledger of every stock change. WarehouseStock is the
+/// live balance; this table is the "why did it change" trail.
+model StockMovement {
+  id           String            @id @default(uuid())
+  variantId    String
+  variant      ProductVariant    @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  warehouseId  String?
+  warehouse    Warehouse?        @relation(fields: [warehouseId], references: [id])
+  type         StockMovementType
+  quantity     Int // + in, - out
+  balanceAfter Int
+  reason       String?
+  referenceId  String? // orderId / returnId etc.
+  actorId      String?
+  createdAt    DateTime          @default(now())
+
+  @@index([variantId, createdAt])
+  @@index([warehouseId, createdAt])
+  @@map("stock_movements")
 }
 
 model Supplier {
@@ -587,10 +711,13 @@ model Supplier {
 // -- Catalog --
 
 model Brand {
-  id       String  @id @default(uuid())
-  name     String  @unique
-  logo     String?
+  id   String  @id @default(uuid())
+  name String  @unique
+  logo String?
+
   isActive Boolean @default(true)
+
+  products Product[]
 
   @@map("brands")
 }
@@ -602,6 +729,9 @@ model Size {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
+  productVariants ProductVariant[]
+  bagItems        BagItem[]
+
   @@map("sizes")
 }
 
@@ -611,6 +741,9 @@ model Color {
   hexCode   String?
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
+
+  productVariants ProductVariant[]
+  bagItems        BagItem[]
 
   @@map("colors")
 }
@@ -629,7 +762,8 @@ model Category {
   featured Boolean        @default(false)
   status   CategoryStatus @default(ACTIVE)
 
-  products Product[]
+  products       Product[]
+  couponsApplied Coupon[]  @relation("CouponCategories")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -650,23 +784,29 @@ model Product {
   categoryId String?
   category   Category? @relation(fields: [categoryId], references: [id])
 
-  brand  String?
+  brandId String?
+  brand   Brand?  @relation(fields: [brandId], references: [id])
+
   tags   String[]
   gender String?
 
-  price        Float
-  comparePrice Float?
-  costPrice    Float?
+  price        Decimal  @db.Decimal(12, 2)
+  comparePrice Decimal? @db.Decimal(12, 2)
+  costPrice    Decimal? @db.Decimal(12, 2)
 
   stock             Int @default(0)
   lowStockThreshold Int @default(5)
   sold              Int @default(0)
 
+  /// Optimistic-locking token — increment on every stock/price write to
+  /// prevent lost updates from concurrent checkout requests.
+  version Int @default(0)
+
   rating       Float @default(0)
   reviewsCount Int   @default(0)
 
   thumbnail String?
-  images    String[]
+  images    String[] // quick fallback; prefer ProductImage for alt text/ordering
 
   seoTitle       String?
   seoDescription String?
@@ -674,18 +814,46 @@ model Product {
   status   ProductStatus @default(ACTIVE)
   featured Boolean       @default(false)
 
-  variants   ProductVariant[]
-  reviews    Review[]
-  wishlists  Wishlist[]
-  bagItems   BagItem[]
-  orderItems OrderItem[]
+  variants       ProductVariant[]
+  productImages  ProductImage[]
+  reviews        Review[]
+  wishlists      Wishlist[]
+  bagItems       BagItem[]
+  orderItems     OrderItem[]
+  flashSaleItems FlashSaleItem[]
+
+  couponsApplied  Coupon[] @relation("CouponProducts")
+  couponsExcluded Coupon[] @relation("CouponExcludedProducts")
+
+  deletedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([status, featured])
+  @@index([deletedAt])
   @@index([categoryId, status])
   @@map("products")
+}
+
+/// Proper image records — ordering + alt text (SEO/accessibility) +
+/// optional per-variant image, instead of a flat String[].
+model ProductImage {
+  id        String  @id @default(uuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  url       String
+  altText   String?
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@index([productId, sortOrder])
+  @@map("product_images")
 }
 
 /// Purchasable size/color combination. When variants exist, stock & price
@@ -697,21 +865,49 @@ model ProductVariant {
 
   sku     String? @unique
   barcode String?
-  size    String?
-  color   String?
 
-  price        Float? // null = inherit from Product.price
-  comparePrice Float?
-  costPrice    Float?
+  sizeId String?
+  size   Size?   @relation(fields: [sizeId], references: [id])
 
-  stock Int @default(0)
+  colorId String?
+  color   Color?  @relation(fields: [colorId], references: [id])
+
+  // Snapshot (important — history safe)
+  sizeName  String?
+  colorName String?
+
+  /// Free-form extra attributes (material, fit, capacity, etc.) so new
+  /// variant dimensions don't require a schema migration. Keep it flat and
+  /// small — this is not a replacement for Size/Color, just an escape hatch.
+  attributes Json?
+
+  price        Decimal? @db.Decimal(12, 2) // null = inherit from Product.price
+  comparePrice Decimal? @db.Decimal(12, 2)
+  costPrice    Decimal? @db.Decimal(12, 2)
+
+  stock          Int     @default(0) // fast-read aggregate; WarehouseStock is source of truth once multi-warehouse is on
+  lowStockAt     Int     @default(5)
+  trackInventory Boolean @default(true)
+
+  /// Optimistic-locking token for concurrent stock decrements.
+  version Int @default(0)
+
+  deletedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  orderItems OrderItem[]
+  orderItems      OrderItem[]
+  stockMovements  StockMovement[]
+  warehouseStocks WarehouseStock[]
+  stockTransfers  StockTransfer[]
+  images          ProductImage[]
+  bagItems        BagItem[]
 
   @@index([productId])
+  @@index([sizeId])
+  @@index([colorId])
+  @@index([deletedAt])
   @@map("product_variants")
 }
 
@@ -749,10 +945,17 @@ model Wishlist {
   @@map("wishlists")
 }
 
+/// Wired m-n with User for segmentation / targeted marketing & pricing rules,
+/// and now also targetable directly from Coupon (see Module 8).
 model CustomerGroup {
   id          String  @id @default(uuid())
   name        String  @unique
   description String?
+
+  users   User[]
+  coupons Coupon[] @relation("CouponCustomerGroups")
+
+  createdAt DateTime @default(now())
 
   @@map("customer_groups")
 }
@@ -765,11 +968,11 @@ model Bag {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   items      BagItem[]
-  subtotal   Float     @default(0)
+  subtotal   Decimal   @default(0) @db.Decimal(12, 2)
   totalItems Int       @default(0)
 
   couponCode     String?
-  couponDiscount Float   @default(0)
+  couponDiscount Decimal @default(0) @db.Decimal(12, 2)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -777,6 +980,11 @@ model Bag {
   @@map("bags")
 }
 
+/// [FIX-1] @@unique([bagId, productId, variantId]) stops duplicate rows
+/// for the same variant. Postgres treats NULL as distinct in unique
+/// indexes, so this does NOT block duplicates for simple (variantId=null)
+/// products — the add-to-cart service method MUST findFirst + increment
+/// quantity instead of blind-inserting when variantId is null.
 model BagItem {
   id    String @id @default(uuid())
   bagId String
@@ -785,21 +993,33 @@ model BagItem {
   productId String
   product   Product @relation(fields: [productId], references: [id])
 
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+
   name  String
   image String?
   sku   String?
 
-  quantity Int     @default(1)
-  size     String?
-  color    String?
+  quantity Int @default(1)
 
-  price    Float
-  subtotal Float @default(0)
+  sizeId String?
+  size   Size?   @relation(fields: [sizeId], references: [id])
+
+  colorId String?
+  color   Color?  @relation(fields: [colorId], references: [id])
+
+  sizeName  String?
+  colorName String?
+
+  price    Decimal @db.Decimal(12, 2)
+  subtotal Decimal @default(0) @db.Decimal(12, 2)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([bagId, productId, variantId])
   @@index([bagId])
+  @@index([variantId])
   @@map("bag_items")
 }
 
@@ -823,13 +1043,6 @@ enum CheckoutType {
   MEMBER
 }
 
-/// Origin channel — enables Store vs Insider vs Admin reporting
-enum SalesChannel {
-  STORE
-  INSIDER
-  ADMIN
-}
-
 enum PaymentMethod {
   COD
   STRIPE
@@ -838,6 +1051,7 @@ enum PaymentMethod {
   CARD
   WALLET
   GIFT_CARD
+  STORE_CREDIT
 }
 
 enum PaymentStatus {
@@ -889,6 +1103,7 @@ enum RefundStatus {
 enum RefundMethod {
   ORIGINAL_PAYMENT
   WALLET_CREDIT
+  STORE_CREDIT
   BANK_TRANSFER
   GIFT_CARD
 }
@@ -898,7 +1113,12 @@ model Order {
   orderNumber String @unique
 
   checkoutType CheckoutType
-  channel      SalesChannel @default(STORE)
+
+  // Config-driven channel (see §17 Channel model). channelKey kept
+  // denormalized for fast filtering/reporting without a join.
+  channelId  String?
+  channel    Channel? @relation(fields: [channelId], references: [id])
+  channelKey String   @default("store")
 
   userId String?
   user   User?   @relation(fields: [userId], references: [id])
@@ -917,15 +1137,18 @@ model Order {
 
   items OrderItem[]
 
-  subtotal Float
-  tax      Float @default(0)
-  shipping Float @default(0)
-  discount Float @default(0)
-  total    Float
+  currency String  @default("PKR")
+  subtotal Decimal @db.Decimal(12, 2)
+  tax      Decimal @default(0) @db.Decimal(12, 2)
+  shipping Decimal @default(0) @db.Decimal(12, 2)
+  discount Decimal @default(0) @db.Decimal(12, 2)
+  total    Decimal @db.Decimal(12, 2)
 
   paymentMethod        PaymentMethod @default(COD)
   paymentStatus        PaymentStatus @default(PENDING)
   paymentTransactionId String?
+  // Client-generated key so a retried checkout click can never double-charge
+  idempotencyKey       String?       @unique
   paidAt               DateTime?
 
   shippingStatus    ShippingStatus @default(PROCESSING)
@@ -940,7 +1163,7 @@ model Order {
   shippingMethod   ShippingMethod? @relation(fields: [shippingMethodId], references: [id])
 
   couponCode     String?
-  couponDiscount Float   @default(0)
+  couponDiscount Decimal @default(0) @db.Decimal(12, 2)
 
   timeline OrderTimeline[]
 
@@ -962,7 +1185,9 @@ model Order {
   @@index([userId])
   @@index([paymentStatus])
   @@index([shippingStatus])
-  @@index([channel])
+  @@index([channelId])
+  @@index([customerEmail])
+  @@index([createdAt])
   @@map("orders")
 }
 
@@ -985,8 +1210,8 @@ model OrderItem {
   color String?
 
   quantity Int
-  price    Float
-  subtotal Float?
+  price    Decimal  @db.Decimal(12, 2)
+  subtotal Decimal? @db.Decimal(12, 2)
 
   returnItems ReturnItem[]
 
@@ -1010,7 +1235,9 @@ model OrderTimeline {
   @@map("order_timelines")
 }
 
-/// Return / RMA workflow with its own lifecycle
+/// Return / RMA workflow with its own lifecycle. Service layer validates
+/// createdAt of the parent Order against Setting.returnPeriodDays before
+/// allowing a new ReturnRequest — see Module 16.
 model ReturnRequest {
   id String @id @default(uuid())
 
@@ -1065,7 +1292,7 @@ model OrderRefund {
   returnRequestId String?        @unique
   returnRequest   ReturnRequest? @relation(fields: [returnRequestId], references: [id])
 
-  amount       Float
+  amount       Decimal      @db.Decimal(12, 2)
   reason       String
   status       RefundStatus @default(PENDING)
   refundMethod RefundMethod @default(ORIGINAL_PAYMENT)
@@ -1101,14 +1328,31 @@ enum BannerPosition {
   CATEGORY
 }
 
+enum AffiliateStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum AffiliatePayoutStatus {
+  PENDING
+  PAID
+  REJECTED
+}
+
+/// [FIX-4] Targeting: empty applicableCategories + applicableProducts means
+/// "store-wide" (original v1 behavior preserved as the default). Populating
+/// either scopes the coupon; excludedProducts always wins over both.
+/// Empty customerGroups means "all customers"; populating it restricts
+/// eligibility to members of at least one listed group.
 model Coupon {
   id   String     @id @default(uuid())
   code String     @unique
   type CouponType
 
-  value          Float
-  minOrderAmount Float  @default(0)
-  maxDiscount    Float?
+  value          Decimal  @db.Decimal(12, 2)
+  minOrderAmount Decimal  @default(0) @db.Decimal(12, 2)
+  maxDiscount    Decimal? @db.Decimal(12, 2)
 
   usageLimit   Int  @default(1)
   perUserLimit Int? @default(1)
@@ -1117,6 +1361,12 @@ model Coupon {
   isActive  Boolean   @default(true)
   startDate DateTime?
   endDate   DateTime?
+
+  // Targeting (all optional — see doc comment above)
+  applicableCategories Category[]      @relation("CouponCategories")
+  applicableProducts   Product[]       @relation("CouponProducts")
+  excludedProducts     Product[]       @relation("CouponExcludedProducts")
+  customerGroups       CustomerGroup[] @relation("CouponCustomerGroups")
 
   usages CouponUsage[]
 
@@ -1141,7 +1391,7 @@ model CouponUsage {
   orderId String
   order   Order  @relation(fields: [orderId], references: [id])
 
-  discountAmount Float
+  discountAmount Decimal  @db.Decimal(12, 2)
   createdAt      DateTime @default(now())
 
   @@index([couponId, userId])
@@ -1183,6 +1433,74 @@ model Banner {
   @@map("banners")
 }
 
+/// Time-boxed sale campaign with its own per-product pricing
+model FlashSale {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  startsAt    DateTime
+  endsAt      DateTime
+  isActive    Boolean  @default(true)
+
+  items FlashSaleItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([startsAt, endsAt, isActive])
+  @@map("flash_sales")
+}
+
+model FlashSaleItem {
+  id String @id @default(uuid())
+
+  flashSaleId String
+  flashSale   FlashSale @relation(fields: [flashSaleId], references: [id], onDelete: Cascade)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  salePrice  Decimal @db.Decimal(12, 2)
+  stockLimit Int?
+  soldCount  Int     @default(0)
+
+  @@unique([flashSaleId, productId])
+  @@map("flash_sale_items")
+}
+
+/// Affiliate/referral-partner program (distinct from the simple User.referredBy graph)
+model Affiliate {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  code                 String          @unique
+  status               AffiliateStatus @default(PENDING)
+  commissionPercentage Decimal         @default(0) @db.Decimal(5, 2)
+
+  payouts AffiliatePayout[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("affiliates")
+}
+
+model AffiliatePayout {
+  id          String    @id @default(uuid())
+  affiliateId String
+  affiliate   Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+
+  amount Decimal               @db.Decimal(12, 2)
+  status AffiliatePayoutStatus @default(PENDING)
+
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([affiliateId, status])
+  @@map("affiliate_payouts")
+}
+
 // ─── Module 9 · Membership & Loyalty ───
 
 enum MembershipStatus {
@@ -1204,7 +1522,7 @@ model MembershipPlan {
   id           String   @id @default(uuid())
   name         String   @unique
   description  String?
-  price        Float
+  price        Decimal  @db.Decimal(12, 2)
   durationDays Int
   features     Json?
   isActive     Boolean  @default(true)
@@ -1264,7 +1582,7 @@ model PointsTransaction {
 }
 
 // ─── Module 10 · Finance ───
-// Wallet, Gift Cards, Withdrawals, Payment transactions, Invoices
+// Wallet, Store Credit, Gift Cards, Withdrawals, Payment transactions, Invoices, Tax
 
 enum WalletTransactionType {
   CREDIT
@@ -1301,6 +1619,20 @@ enum GiftCardTransactionType {
   ADJUSTED
 }
 
+enum StoreCreditTransactionType {
+  ISSUED
+  REDEEMED
+  EXPIRED
+  ADJUSTED
+}
+
+enum StoreCreditSource {
+  RETURN_REFUND
+  GOODWILL
+  PROMOTION
+  ADMIN_ADJUSTMENT
+}
+
 enum PaymentPurpose {
   ORDER
   MEMBERSHIP
@@ -1315,6 +1647,7 @@ enum PaymentProvider {
   COD
   WALLET
   GIFT_CARD
+  STORE_CREDIT
   MANUAL
 }
 
@@ -1326,12 +1659,25 @@ enum PaymentTransactionStatus {
   PARTIALLY_REFUNDED
 }
 
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  PARTIALLY_PAID
+  CANCELLED
+  REFUNDED
+}
+
 model Wallet {
   id     String @id @default(uuid())
   userId String @unique
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  balance Float @default(0)
+  balance Decimal @default(0) @db.Decimal(12, 2)
+
+  /// Optimistic-locking token — every debit/credit must check-and-increment
+  /// this inside the same DB transaction that writes the ledger row below.
+  version Int @default(0)
 
   transactions WalletTransaction[]
   withdrawals  WithdrawalRequest[]
@@ -1350,7 +1696,7 @@ model WalletTransaction {
 
   type   WalletTransactionType
   source WalletTransactionSource
-  amount Float
+  amount Decimal                 @db.Decimal(12, 2)
   note   String?
 
   createdAt DateTime @default(now())
@@ -1359,6 +1705,51 @@ model WalletTransaction {
   @@map("wallet_transactions")
 }
 
+/// Non-cash store credit (e.g. from goodwill or return refunds) — kept
+/// separate from Wallet so it can carry its own expiry and cannot be
+/// withdrawn as cash.
+model StoreCredit {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  balance   Decimal   @default(0) @db.Decimal(12, 2)
+  expiresAt DateTime?
+  version   Int       @default(0)
+
+  transactions StoreCreditTransaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("store_credits")
+}
+
+/// orderId is intentionally a loose string, not a relation — see
+/// PaymentTransaction.referenceId doc comment below for the reasoning.
+model StoreCreditTransaction {
+  id            String      @id @default(uuid())
+  storeCreditId String
+  storeCredit   StoreCredit @relation(fields: [storeCreditId], references: [id], onDelete: Cascade)
+
+  type   StoreCreditTransactionType
+  source StoreCreditSource
+  amount Decimal                    @db.Decimal(12, 2)
+  note   String?
+
+  orderId String?
+
+  createdAt DateTime @default(now())
+
+  @@index([storeCreditId, createdAt(sort: Desc)])
+  @@map("store_credit_transactions")
+}
+
+/// [FIX-3] accountTitle / accountNumber / bankName are financial PII —
+/// encrypt at the application layer (AES-256-GCM, same pattern as
+/// Profile.cnic) before writing, and mask everywhere except the single
+/// admin approval screen.
 model WithdrawalRequest {
   id     String @id @default(uuid())
   userId String
@@ -1367,11 +1758,13 @@ model WithdrawalRequest {
   walletId String
   wallet   Wallet @relation(fields: [walletId], references: [id])
 
-  amount Float
-  fee    Float            @default(0)
+  amount Decimal          @db.Decimal(12, 2)
+  fee    Decimal          @default(0) @db.Decimal(12, 2)
   status WithdrawalStatus @default(PENDING)
 
+  /// PII: encrypt at the application layer before writing (see model doc).
   accountTitle  String?
+  /// PII: encrypt at the application layer before writing (see model doc).
   accountNumber String?
   bankName      String?
 
@@ -1387,12 +1780,17 @@ model WithdrawalRequest {
 
 /// Separate from Wallet — own code, balance, expiry, transferable
 model GiftCard {
-  id   String @id @default(uuid())
-  code String @unique
+  id      String  @id @default(uuid())
+  code    String  @unique
+  /// [FIX-2] Renamed from `pin`. NEVER store this in plaintext — hash it
+  /// exactly like User.password (bcrypt/argon2) before writing, and verify
+  /// by comparing hashes, never by reading the value back.
+  pinHash String?
 
-  initialValue   Float
-  currentBalance Float
+  initialValue   Decimal        @db.Decimal(12, 2)
+  currentBalance Decimal        @db.Decimal(12, 2)
   status         GiftCardStatus @default(ACTIVE)
+  version        Int            @default(0)
 
   issuedToId String?
   issuedTo   User?   @relation(fields: [issuedToId], references: [id])
@@ -1419,7 +1817,7 @@ model GiftCardTransaction {
   orderId String?
 
   type   GiftCardTransactionType
-  amount Float
+  amount Decimal                 @db.Decimal(12, 2)
 
   createdAt DateTime @default(now())
 
@@ -1427,12 +1825,16 @@ model GiftCardTransaction {
   @@map("gift_card_transactions")
 }
 
-/// Provider-level payment record for reconciliation (JazzCash, Easypaisa, Stripe…)
+/// [FIX-8] Provider-level payment record for reconciliation. `referenceId`
+/// stays a loose string by design (membershipId / giftCardId / etc. depending
+/// on `purpose`) to avoid a polymorphic-relation mess — the service layer,
+/// not the DB, is responsible for validating referenceId against the right
+/// table for a given purpose. Never resolve it blindly.
 model PaymentTransaction {
   id String @id @default(uuid())
 
   purpose     PaymentPurpose @default(ORDER)
-  /// membershipId / giftCardId / etc. when purpose != ORDER
+  /// membershipId / giftCardId / etc. when purpose != ORDER — see model doc.
   referenceId String?
 
   orderId String?
@@ -1440,7 +1842,7 @@ model PaymentTransaction {
 
   provider      PaymentProvider
   providerTxnId String? // external transaction / bill ID
-  amount        Float
+  amount        Decimal                  @db.Decimal(12, 2)
   currency      String                   @default("PKR")
   status        PaymentTransactionStatus @default(PENDING)
   rawResponse   Json? // full gateway response for debugging/audit
@@ -1450,23 +1852,96 @@ model PaymentTransaction {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Idempotency — one external txn ID can only ever create one row per provider
+  @@unique([provider, providerTxnId])
   @@index([orderId])
   @@index([purpose, referenceId])
-  @@index([provider, providerTxnId])
   @@index([status])
   @@map("payment_transactions")
 }
 
 model Invoice {
-  id            String   @id @default(uuid())
-  orderId       String
-  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  invoiceNumber String   @unique
-  pdfUrl        String?
-  createdAt     DateTime @default(now())
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  invoiceNumber String        @unique
+  status        InvoiceStatus @default(ISSUED)
+
+  // Snapshot of customer at the time of invoice
+  customerName    String
+  customerEmail   String?
+  customerPhone   String?
+  customerAddress String?
+  customerCity    String?
+  customerCountry String? @default("Pakistan")
+  /// PII: must be encrypted at the application layer (AES-256-GCM)
+  /// before this column is written. Never log or return in plaintext.
+  customerTaxId   String? // NTN / CNIC if needed
+
+  // Money breakdown
+  subtotal Decimal @db.Decimal(12, 2)
+  discount Decimal @default(0) @db.Decimal(12, 2)
+  shipping Decimal @default(0) @db.Decimal(12, 2)
+
+  // Tax — taxPercentage/taxAmount are the resolved snapshot at issue time;
+  // resolution logic (which TaxRate applied) lives in the service layer.
+  taxPercentage Float   @default(0)
+  taxAmount     Decimal @default(0) @db.Decimal(12, 2)
+
+  // Final
+  total    Decimal @db.Decimal(12, 2)
+  currency String  @default("PKR")
+
+  // Payment info
+  amountPaid Decimal   @default(0) @db.Decimal(12, 2)
+  amountDue  Decimal   @default(0) @db.Decimal(12, 2)
+  paidAt     DateTime?
+
+  // Files
+  pdfUrl         String?
+  pdfGeneratedAt DateTime?
+
+  // Notes
+  notes String?
+  terms String? // payment terms
+
+  // Who created
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id])
+
+  issuedAt  DateTime  @default(now())
+  dueDate   DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([orderId])
+  @@index([status])
+  @@index([invoiceNumber])
   @@map("invoices")
+}
+
+/// [FIX-5] Province/state-level tax rate. stateId = null means "default /
+/// national rate" — service layer resolution order: exact State match →
+/// null-state default row → Setting.taxPercentage as final fallback.
+/// Only one active TaxRate per stateId should exist at a time; enforce in
+/// the service layer (not a DB constraint, since historical/inactive rows
+/// must be kept for audit).
+model TaxRate {
+  id String @id @default(uuid())
+
+  name    String // e.g. "Sales Tax - Punjab", "Sales Tax - Sindh"
+  stateId String?
+  state   State?  @relation(fields: [stateId], references: [id])
+
+  ratePercentage Float
+  isActive       Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([stateId, isActive])
+  @@map("tax_rates")
 }
 
 // ─── Module 11 · Notifications & Preferences ───
@@ -1474,6 +1949,7 @@ model Invoice {
 enum NotificationChannel {
   EMAIL
   SMS
+  WHATSAPP
   PUSH
   IN_APP
 }
@@ -1588,10 +2064,11 @@ model NotificationPreference {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Channel master switches
-  emailEnabled Boolean @default(true)
-  smsEnabled   Boolean @default(false)
-  pushEnabled  Boolean @default(true)
-  inAppEnabled Boolean @default(true)
+  emailEnabled    Boolean @default(true)
+  smsEnabled      Boolean @default(false)
+  whatsappEnabled Boolean @default(true)
+  pushEnabled     Boolean @default(true)
+  inAppEnabled    Boolean @default(true)
 
   // Per-type (optional granularity)
   orderUpdates     Boolean @default(true)
@@ -1637,6 +2114,21 @@ enum FileUploadStatus {
   UPLOADING
   COMPLETED
   FAILED
+}
+
+enum PageStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum PageTemplate {
+  DEFAULT
+  FULL_WIDTH
+  SIDEBAR_LEFT
+  SIDEBAR_RIGHT
+  LANDING
+  LEGAL // Privacy, Terms etc.
 }
 
 /// Processed asset from storage provider (Cloudinary etc.)
@@ -1707,18 +2199,47 @@ model Blog {
 }
 
 model Page {
-  id          String  @id @default(uuid())
-  title       String
-  slug        String  @unique
-  content     String
-  isPublished Boolean @default(false)
+  id    String @id @default(uuid())
+  title String
+  slug  String @unique
 
+  // Content
+  content String // rich text / HTML / markdown
+  excerpt String?
+
+  // Design / Layout
+  template    PageTemplate @default(DEFAULT)
+  coverImage  String?
+  bannerImage String?
+
+  // SEO
   metaTitle       String?
   metaDescription String?
+  metaKeywords    String[]
+  ogImage         String?
+  canonicalUrl    String?
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  // Publishing
+  status      PageStatus @default(DRAFT)
+  isPublished Boolean    @default(false) // quick filter
+  publishedAt DateTime?
 
+  // Ordering & Visibility
+  sortOrder    Int     @default(0)
+  showInFooter Boolean @default(false)
+  showInHeader Boolean @default(false)
+
+  // Authorship
+  authorId String?
+  author   User?   @relation(fields: [authorId], references: [id])
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([status, isPublished])
+  @@index([slug, status])
+  @@index([showInFooter, showInHeader])
   @@map("pages")
 }
 
@@ -1731,6 +2252,21 @@ model FaqItem {
   isPublished Boolean @default(true)
 
   @@map("faq_items")
+}
+
+model Announcement {
+  id       String    @id @default(uuid())
+  title    String
+  message  String
+  isActive Boolean   @default(true)
+  startsAt DateTime?
+  endsAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, startsAt, endsAt])
+  @@map("announcements")
 }
 
 /// Handles slug changes so old URLs and search indexes don't 404
@@ -1861,10 +2397,10 @@ model ShippingMethod {
 }
 
 model ShippingZone {
-  id       String   @id @default(uuid())
-  name     String   @unique // e.g. "Karachi", "Lahore", "Rest of Pakistan"
-  cities   String[] // simple city-name list
-  isActive Boolean  @default(true)
+  id       String  @id @default(uuid())
+  name     String  @unique // e.g. "Karachi", "Lahore", "Rest of Pakistan"
+  cities   City[]
+  isActive Boolean @default(true)
 
   rates ShippingRate[]
 
@@ -1885,14 +2421,14 @@ model ShippingRate {
   method   ShippingMethod @relation(fields: [methodId], references: [id], onDelete: Cascade)
 
   // Flat rate (most common for PK e-commerce)
-  price Float
+  price Decimal @db.Decimal(12, 2)
 
   // Optional weight brackets (kg)
   minWeight Float?
   maxWeight Float?
 
   // Free shipping above this order subtotal (null = never free via this rate)
-  freeAbove Float?
+  freeAbove Decimal? @db.Decimal(12, 2)
 
   isActive Boolean @default(true)
 
@@ -1905,6 +2441,22 @@ model ShippingRate {
 }
 
 // ─── Module 16 · Platform & System ───
+
+enum ConsentType {
+  MARKETING_EMAIL
+  MARKETING_SMS
+  COOKIES_ANALYTICS
+  COOKIES_MARKETING
+  TERMS_OF_SERVICE
+  PRIVACY_POLICY
+}
+
+enum DataDeletionRequestStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+}
 
 model IntegrationSetting {
   id        String  @id @default(uuid())
@@ -1933,6 +2485,42 @@ model FeatureFlag {
   @@map("feature_flags")
 }
 
+/// GDPR/consent audit trail — append-only, one row per consent event
+model ConsentLog {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type      ConsentType
+  granted   Boolean
+  ipAddress String?
+  source    String? // e.g. "signup_form", "cookie_banner"
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, type])
+  @@map("consent_logs")
+}
+
+/// "Right to be forgotten" request workflow
+model DataDeletionRequest {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  status         DataDeletionRequestStatus @default(PENDING)
+  reason         String?
+  processedById  String?
+  processedAt    DateTime?
+  rejectedReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, status])
+  @@map("data_deletion_requests")
+}
+
 /// Single-row store configuration. Service layer must always upsert the one known row.
 model Setting {
   id        String   @id @default(uuid())
@@ -1956,15 +2544,18 @@ model Setting {
 
   // Commerce
   currency              String   @default("PKR")
-  taxPercentage         Float    @default(0)
-  shippingCharges       Float    @default(0)
-  freeShippingThreshold Float    @default(5000)
-  codCharges            Float    @default(0)
+  taxPercentage         Float    @default(0) // fallback default; see TaxRate for province-level rates
+  shippingCharges       Decimal  @default(0) @db.Decimal(12, 2)
+  freeShippingThreshold Decimal  @default(5000) @db.Decimal(12, 2)
+  codCharges            Decimal  @default(0) @db.Decimal(12, 2)
   enabledPaymentMethods String[] @default(["COD"])
+  /// [FIX-7] Return-window enforcement is config-driven — service layer
+  /// rejects a new ReturnRequest if Order.createdAt is older than this.
+  returnPeriodDays      Int      @default(7)
 
   // Referral
   referralEnabled              Boolean @default(true)
-  referralBonus                Float   @default(500)
+  referralBonus                Decimal @default(500) @db.Decimal(12, 2)
   referralCommissionPercentage Float   @default(0)
 
   // Membership
@@ -1973,7 +2564,7 @@ model Setting {
 
   // Withdrawals
   withdrawalsEnabled      Boolean @default(true)
-  minimumWithdrawalAmount Float   @default(1000)
+  minimumWithdrawalAmount Decimal @default(1000) @db.Decimal(12, 2)
   withdrawalFeePercentage Float   @default(0)
 
   // Leaderboard
@@ -1998,4 +2589,113 @@ model Setting {
   metaDescription String?
 
   @@map("settings")
+}
+
+// ─── Module 17 · Channels & Webhooks ───
+
+enum ChannelType {
+  STORE
+  INSIDER
+  ADMIN
+  B2B
+  MARKETPLACE
+}
+
+/// Config-driven sales channels (replaces a hardcoded enum) — a new channel
+/// (2nd brand, B2B, marketplace) becomes a seed row, not a migration.
+model Channel {
+  id   String      @id @default(uuid())
+  key  String      @unique // "store", "insider", "admin", "b2b-wholesale"...
+  name String
+  type ChannelType @default(STORE)
+
+  isActive Boolean @default(true)
+
+  orders Order[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("channels")
+}
+
+enum WebhookInboundStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+/// Every INBOUND webhook (payment gateways, couriers, etc.) is logged here
+/// first. externalEventId + provider is unique so a retried delivery from
+/// the provider can never be processed twice.
+model WebhookEvent {
+  id String @id @default(uuid())
+
+  provider        String // "jazzcash" | "easypaisa" | "stripe" | "tcs" | ...
+  eventType       String
+  externalEventId String?
+
+  payload Json
+  headers Json?
+
+  status      WebhookInboundStatus @default(RECEIVED)
+  error       String?
+  processedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@unique([provider, externalEventId])
+  @@index([provider, status])
+  @@index([createdAt])
+  @@map("webhook_events")
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  RETRYING
+}
+
+/// Registered OUTBOUND webhook subscriptions (e.g. notify an ERP on order.created)
+model WebhookSubscription {
+  id        String   @id @default(uuid())
+  name      String
+  targetUrl String
+  secret    String // used to sign outgoing payloads (HMAC)
+  events    String[] // e.g. ["order.created", "order.refunded"]
+  isActive  Boolean  @default(true)
+
+  logs WebhookLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("webhook_subscriptions")
+}
+
+/// Delivery attempt log for outbound WebhookSubscriptions — separate from
+/// WebhookEvent (inbound) since the two have different retry/idempotency needs.
+model WebhookLog {
+  id String @id @default(uuid())
+
+  subscriptionId String
+  subscription   WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  event String
+
+  status       WebhookDeliveryStatus @default(PENDING)
+  payload      Json
+  responseCode Int?
+  responseBody String?
+  attempts     Int                   @default(0)
+  nextRetryAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([subscriptionId, status])
+  @@index([status, nextRetryAt])
+  @@map("webhook_logs")
 }

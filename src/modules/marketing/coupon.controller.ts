@@ -13,7 +13,7 @@ import { IsNumber, IsString, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Roles } from '../../core/rbac/decorators/roles.decorator';
 import { Pagination } from '../../common/decorators/pagination.decorator';
 import type { PaginationParams } from '../../common/interfaces/pagination.interface';
 import { CouponService } from './coupon.service';

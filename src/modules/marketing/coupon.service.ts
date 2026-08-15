@@ -93,7 +93,7 @@ export class CouponService {
     if (coupon.usedCount >= coupon.usageLimit) {
       throw new BadRequestException('This coupon has reached its usage limit');
     }
-    if (orderSubtotal < coupon.minOrderAmount) {
+    if (orderSubtotal < Number(coupon.minOrderAmount)) {
       throw new BadRequestException(
         `Minimum order amount of Rs. ${coupon.minOrderAmount} required for this coupon`,
       );
@@ -102,10 +102,10 @@ export class CouponService {
     const discount =
       coupon.type === 'PERCENTAGE'
         ? Math.min(
-            (orderSubtotal * coupon.value) / 100,
-            coupon.maxDiscount ?? Infinity,
+            (orderSubtotal * Number(coupon.value)) / 100,
+            coupon.maxDiscount ? Number(coupon.maxDiscount) : Infinity,
           )
-        : coupon.value;
+        : Number(coupon.value);
 
     return { valid: true, discount, coupon };
   }

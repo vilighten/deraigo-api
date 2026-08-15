@@ -1,48 +1,48 @@
 import * as argon2 from 'argon2';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 
-const HASH_OPTIONS: argon2.Options = {
-  type: argon2.argon2id,
-  memoryCost: parseInt(process.env.ARGON2_MEMORY_COST ?? '19456', 10),
-  timeCost: parseInt(process.env.ARGON2_TIME_COST ?? '2', 10),
-  parallelism: parseInt(process.env.ARGON2_PARALLELISM ?? '1', 10),
-};
-
-export async function hashPassword(plain: string): Promise<string> {
-  return argon2.hash(plain, HASH_OPTIONS);
+/**
+ * Password hashing — argon2id, the OWASP-recommended variant (resistant to
+ * both GPU cracking and side-channel attacks, unlike argon2i/argon2d alone).
+ */
+export async function hashPassword(password: string): Promise<string> {
+  return argon2.hash(password, { type: argon2.argon2id });
 }
 
 export async function verifyPassword(
   hash: string,
-  plain: string,
+  password: string,
 ): Promise<boolean> {
-  try {
-    return await argon2.verify(hash, plain);
-  } catch {
-    return false;
-  }
+  return argon2.verify(hash, password);
 }
 
 /**
- * Hashes tokens (refresh tokens, registration tokens) for at-rest storage.
- * Uses a faster, lower-cost profile since these are high-entropy random
- * tokens (not user-chosen passwords) and are hashed/verified far more often.
+ * Refresh-token hashing — SHA-256, not argon2. Refresh tokens are already
+ * high-entropy random JWTs (not human-guessable passwords), so a fast,
+ * deterministic hash is correct here: it lets `findUnique({ tokenHash })`
+ * look the token up in O(1) rather than argon2-verifying against every
+ * stored hash. Never use this function for passwords.
  */
-export async function hashToken(token: string): Promise<string> {
-  return argon2.hash(token, {
-    type: argon2.argon2id,
-    memoryCost: 4096,
-    timeCost: 2,
-    parallelism: 1,
-  });
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
 }
 
-export async function verifyToken(
-  hash: string,
-  token: string,
-): Promise<boolean> {
-  try {
-    return await argon2.verify(hash, token);
-  } catch {
-    return false;
-  }
+/**
+ * Constant-time compare against a stored hash — recomputes the SHA-256 of
+ * the presented token and compares digests with timingSafeEqual so a
+ * failed match can't be timed to leak how many prefix bytes matched.
+ */
+export function verifyToken(
+  storedHash: string,
+  presentedToken: string,
+): boolean {
+  const presentedHash = hashToken(presentedToken);
+  const a = Buffer.from(storedHash, 'hex');
+  const b = Buffer.from(presentedHash, 'hex');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+export function generateSecureToken(bytes = 32): string {
+  return randomBytes(bytes).toString('hex');
 }

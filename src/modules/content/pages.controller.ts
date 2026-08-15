@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Roles } from '../../core/rbac/decorators/roles.decorator';
 import { PagesService } from './pages.service';
 import { CreatePageDto, UpdatePageDto } from '../content/dto/page.dto';
 

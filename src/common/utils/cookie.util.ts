@@ -1,6 +1,5 @@
 import { Response } from 'express';
 import { ConfigService } from '@nestjs/config';
-
 import { parseDurationToMs } from './duration.util';
 
 export function setAuthCookies(

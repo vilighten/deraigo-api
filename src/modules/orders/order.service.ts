@@ -5,8 +5,8 @@ import {
 } from '@nestjs/common';
 import { OrderRepository } from './repositories/order.repository';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { MailService } from '../../mail/mail.service';
-import { NotificationsService } from '../notifications/notifications.service';
+import { MailService } from '../../core/notifications/mail/mail.service';
+import { NotificationsService } from '../../core/notifications/notifications.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { UpdatePaymentStatusDto } from './dto/update-payment-status.dto';
@@ -63,6 +63,8 @@ export class OrderService {
         );
       }
 
+      const price = Number(product.price);
+
       return {
         productId: product.id,
         name: product.name,
@@ -71,8 +73,8 @@ export class OrderService {
         size: item.size,
         color: item.color,
         quantity: item.quantity,
-        price: product.price,
-        subtotal: product.price * item.quantity,
+        price,
+        subtotal: price * item.quantity,
       };
     });
 
@@ -85,14 +87,18 @@ export class OrderService {
       const coupon = await this.prisma.coupon.findUnique({
         where: { code: dto.couponCode },
       });
-      if (coupon && coupon.isActive && subtotal >= coupon.minOrderAmount) {
+      if (
+        coupon &&
+        coupon.isActive &&
+        subtotal >= Number(coupon.minOrderAmount)
+      ) {
         discount =
           coupon.type === 'PERCENTAGE'
             ? Math.min(
-                (subtotal * coupon.value) / 100,
-                coupon.maxDiscount ?? Infinity,
+                (subtotal * Number(coupon.value)) / 100,
+                coupon.maxDiscount ? Number(coupon.maxDiscount) : Infinity,
               )
-            : coupon.value;
+            : Number(coupon.value);
         couponCode = coupon.code;
 
         await this.prisma.coupon.update({

@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ProfileRepository } from './repositories/profile.repository';
 import { UpdateProfileDto } from './dto/update-profile.dto';
-import { AuditLogService } from '../audit-logs/audit-log.service';
+import { AuditLogService } from '../../core/audit-logs/audit-log.service';
 
 @Injectable()
 export class ProfileService {
@@ -143,7 +143,7 @@ export class ProfileService {
         timezone: before.timezone,
         language: before.language,
       },
-      after: dto,
+      after: { ...dto },
     });
 
     return updated;

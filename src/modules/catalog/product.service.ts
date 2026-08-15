@@ -72,7 +72,7 @@ export class ProductService {
         shortDescription: dto.shortDescription,
         description: dto.description,
         categoryId: dto.categoryId,
-        brand: dto.brand,
+        brandId: dto.brand, // <-- was `brand: dto.brand`
         tags: dto.tags ?? [],
         gender: dto.gender,
         price: dto.price,
@@ -122,7 +122,7 @@ export class ProductService {
         shortDescription: dto.shortDescription,
         description: dto.description,
         categoryId: dto.categoryId,
-        brand: dto.brand,
+        brandId: dto.brand, // <-- was `brand: dto.brand`
         tags: dto.tags,
         gender: dto.gender,
         price: dto.price,

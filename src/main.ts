@@ -14,7 +14,7 @@ import compression from 'compression';
 import cookieParser from 'cookie-parser';
 
 import { AppModule } from './app.module';
-import { setupSwagger } from './docs/swagger.setup';
+import { setupSwagger } from './core/swagger/swagger.setup';
 
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
@@ -22,6 +22,7 @@ import { ResponseInterceptor } from './common/interceptors/response.interceptor'
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
+    rawBody: true,
   });
 
   app.useLogger(app.get(Logger));
@@ -37,7 +38,7 @@ async function bootstrap() {
 
   app.enableCors({
     origin: corsOrigins.length > 0 ? corsOrigins : true,
-    credentials: true, // required so the browser sends/accepts cookies
+    credentials: true,
   });
 
   app.set('trust proxy', 1);

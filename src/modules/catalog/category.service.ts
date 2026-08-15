@@ -7,7 +7,7 @@ import { CategoryRepository } from './repositories/category.repository';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 import { QueryCategoryDto } from './dto/query-category.dto';
-import { AuditLogService } from '../audit-logs/audit-log.service';
+import { AuditLogService } from '../../core/audit-logs/audit-log.service';
 
 function slugify(text: string): string {
   return text

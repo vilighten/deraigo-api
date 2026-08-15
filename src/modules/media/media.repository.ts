@@ -6,6 +6,12 @@ import { Media } from '../../generated/prisma/client';
 export class MediaRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * NOTE: normal upload flow no longer calls this — FilesService.uploadFile()
+   * creates the Media row directly so it stays in sync with the FileUpload
+   * audit trail. This stays here only for a future direct/bulk-import path
+   * that intentionally skips FileUpload tracking (e.g. a seed script).
+   */
   async create(data: {
     publicId: string;
     url: string;
@@ -28,6 +34,12 @@ export class MediaRepository {
     return this.prisma.media.findUnique({ where: { publicId } });
   }
 
+  /**
+   * NOTE: normal delete flow no longer calls this — MediaService.remove()
+   * delegates to FilesService.deleteMedia(), which deletes from Cloudinary
+   * AND the DB together. Calling this directly would delete the DB row
+   * without deleting the Cloudinary asset, leaving an orphaned file.
+   */
   async delete(id: string): Promise<void> {
     await this.prisma.media.delete({ where: { id } });
   }

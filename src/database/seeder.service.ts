@@ -1,8 +1,8 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-
 import { PrismaService } from './prisma/prisma.service';
 import { seedRbac } from './seeds/rbac.seed';
 import { seedSuperAdmin } from './seeds/super-admin.seed';
+import { seedSystem } from './seeds/system.seed';
 
 @Injectable()
 export class SeederService implements OnApplicationBootstrap {
@@ -13,6 +13,7 @@ export class SeederService implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     try {
       this.logger.log('Running startup seeders...');
+      await seedSystem(this.prisma);
       await seedRbac(this.prisma);
       await seedSuperAdmin(this.prisma);
       this.logger.log('Startup seeding complete.');

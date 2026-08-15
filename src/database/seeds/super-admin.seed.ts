@@ -52,6 +52,8 @@ export async function seedSuperAdmin(prisma: PrismaClient): Promise<void> {
         email: email.toLowerCase(),
         username: username.toLowerCase(),
         password: passwordHash,
+        type: 'STAFF',
+        isSuperAdmin: true,
         status: UserStatus.ACTIVE,
         isEmailVerified: true,
         emailVerifiedAt: new Date(),

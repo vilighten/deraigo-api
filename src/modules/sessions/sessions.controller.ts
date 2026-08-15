@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Roles } from '../../core/rbac/decorators/roles.decorator';
 import { SessionsService } from './sessions.service';
 import { QuerySessionsDto } from './dto/query-sessions.dto';
 import { RevokeSessionDto } from './dto/revoke-session.dto';

@@ -7,7 +7,6 @@ import {
 import { Request, Response } from 'express';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-
 import { ApiSuccessResponse } from '../interfaces/api-response.interface';
 
 interface ControllerShapedResult<T> {
@@ -16,6 +15,13 @@ interface ControllerShapedResult<T> {
   meta?: Record<string, unknown>;
 }
 
+/**
+ * Wraps every successful response in one consistent envelope. A controller
+ * method can either return the raw payload directly (wrapped as `data`
+ * with a generic "Success" message) or opt into a custom message/meta by
+ * returning `{ message, data, meta }` — this interceptor detects the
+ * shape and adapts, so most handlers stay a plain `return this.service.x()`.
+ */
 @Injectable()
 export class ResponseInterceptor<T> implements NestInterceptor<
   T,

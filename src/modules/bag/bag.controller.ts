@@ -8,11 +8,11 @@ import {
   Put,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags, ApiOperation } from '@nestjs/swagger';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { BagService } from './bag.service';
 import { AddBagItemDto } from './dto/add-bag-item.dto';
 import { UpdateBagItemDto } from './dto/update-bag-item.dto';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Roles } from '../../core/rbac/decorators/roles.decorator';
 
 @ApiTags('Bag')
 @ApiBearerAuth('access-token')

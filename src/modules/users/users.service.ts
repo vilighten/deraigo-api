@@ -10,7 +10,7 @@ import { UserStatus } from '../../generated/prisma/client';
 import { hashPassword } from '../../common/utils/hash.util';
 import { flattenRoles } from './interfaces/user-roles.interface';
 import { UsersRepository } from './repositories/users.repository';
-import { AuditLogService } from '../audit-logs/audit-log.service';
+import { AuditLogService } from '../../core/audit-logs/audit-log.service';
 import { CreateUserDto, UpdateUserDto } from './dto/user-management.dto';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import { ReplaceRolesDto } from './dto/assign-roles.dto';
@@ -150,7 +150,7 @@ export class UsersService {
       entity: 'User',
       entityId: id,
       before: { email: before.email, username: before.username },
-      after: dto,
+      after: { ...dto },
     });
 
     return this.findById(id);

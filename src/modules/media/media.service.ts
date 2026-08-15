@@ -1,28 +1,35 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { StorageService } from '../../storage/storage.service';
+import { FilesService } from '../../core/files/files.service';
 import { MediaRepository } from './media.repository';
 
 @Injectable()
 export class MediaService {
   constructor(
-    private readonly storageService: StorageService,
+    private readonly filesService: FilesService,
     private readonly mediaRepository: MediaRepository,
   ) {}
 
-  async upload(buffer: Buffer, folder?: string) {
-    const result = await this.storageService.uploadBuffer(buffer, { folder });
-
-    return this.mediaRepository.create({
-      publicId: result.publicId,
-      url: result.url,
-      secureUrl: result.secureUrl,
-      format: result.format,
-      resourceType: result.resourceType,
-      width: result.width,
-      height: result.height,
-      bytes: result.bytes,
+  /**
+   * Delegates entirely to FilesService.uploadFile() — it already creates
+   * the Media row and tracks FileUpload status (UPLOADING/COMPLETED/FAILED).
+   * Do NOT create Media here directly; that would duplicate what
+   * FilesService already does and lose the upload audit trail.
+   */
+  async upload(
+    userId: string,
+    buffer: Buffer,
+    fileName: string,
+    mimeType: string,
+    folder = 'general',
+  ) {
+    const media = await this.filesService.uploadFile(
+      userId,
+      buffer,
+      fileName,
+      mimeType,
       folder,
-    });
+    );
+    return this.mediaRepository.findById(media.id);
   }
 
   async findAll(folder?: string) {
@@ -33,8 +40,7 @@ export class MediaService {
     const media = await this.mediaRepository.findById(id);
     if (!media) throw new NotFoundException('Media not found');
 
-    await this.storageService.delete(media.publicId);
-    await this.mediaRepository.delete(id);
+    await this.filesService.deleteMedia(id);
 
     return { message: 'Media deleted successfully' };
   }

@@ -10,7 +10,8 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Roles } from '../../core/rbac/decorators/roles.decorator';
+import { CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { MediaService } from './media.service';
 
 @ApiTags('Media')
@@ -29,9 +30,16 @@ export class MediaController {
   )
   upload(
     @UploadedFile() file: Express.Multer.File,
+    @CurrentUser('sub') userId: string,
     @Query('folder') folder?: string,
   ) {
-    return this.mediaService.upload(file.buffer, folder ?? 'deraigo/general');
+    return this.mediaService.upload(
+      userId,
+      file.buffer,
+      file.originalname,
+      file.mimetype,
+      folder ?? 'deraigo/general',
+    );
   }
 
   @Get()

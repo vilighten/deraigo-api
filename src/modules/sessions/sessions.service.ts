@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { SessionsRepository } from './repositories/sessions.repository';
 import { QuerySessionsDto } from './dto/query-sessions.dto';
 import { RevokeSessionDto } from './dto/revoke-session.dto';
-import { NotificationsGateway } from '../notifications/notifications.gateway';
+import { NotificationsGateway } from '../../core/notifications/notifications.gateway';
 
 @Injectable()
 export class SessionsService {

@@ -55,6 +55,13 @@ export abstract class BaseRepository<
   }
 
   async softDelete(id: string): Promise<TModel> {
+    return this.delegate.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    } as any);
+  }
+
+  async hardDelete(id: string): Promise<TModel> {
     return this.delegate.delete({ where: { id } });
   }
 

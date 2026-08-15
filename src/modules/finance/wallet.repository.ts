@@ -62,7 +62,7 @@ export class WalletRepository {
 
       const delta = params.type === 'CREDIT' ? params.amount : -params.amount;
 
-      if (params.type === 'DEBIT' && wallet.balance + delta < 0) {
+      if (params.type === 'DEBIT' && Number(wallet.balance) + delta < 0) {
         throw new Error('Insufficient wallet balance');
       }
 
