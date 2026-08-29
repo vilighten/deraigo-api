@@ -7,24 +7,29 @@ import {
 } from '../common/interfaces/pagination.interface';
 
 /**
- * Generic base repository providing common CRUD + pagination behavior.
- * Concrete repositories (e.g. UserRepository) extend this and supply
- * their Prisma delegate plus model-specific query helpers.
- *
- * TModel   - the shape returned by Prisma for this model
- * TDelegate - the Prisma delegate type, e.g. Prisma.UserDelegate
+ * Minimal common surface every Prisma delegate exposes — narrowed just
+ * enough to type BaseRepository generically without importing every
+ * model's concrete delegate type here.
+ */
+interface PrismaDelegate<TModel> {
+  findFirst(args?: any): Promise<TModel | null>;
+  findMany(args?: any): Promise<TModel[]>;
+  findUnique(args: any): Promise<TModel | null>;
+  create(args: any): Promise<TModel>;
+  update(args: any): Promise<TModel>;
+  delete(args: any): Promise<TModel>;
+  count(args?: any): Promise<number>;
+}
+
+/**
+ * Extend this for any module's repository that needs plain CRUD + pagination.
+ * Override or add methods for anything domain-specific (includes,
+ * transactional multi-step writes) rather than trying to make this base
+ * class cover every case — it's deliberately thin.
  */
 export abstract class BaseRepository<
   TModel,
-  TDelegate extends {
-    findUnique: (...args: any[]) => any;
-    findFirst: (...args: any[]) => any;
-    findMany: (...args: any[]) => any;
-    create: (...args: any[]) => any;
-    update: (...args: any[]) => any;
-    delete: (...args: any[]) => any;
-    count: (...args: any[]) => any;
-  },
+  TDelegate extends PrismaDelegate<TModel>,
 > {
   protected constructor(
     protected readonly prisma: PrismaService,
@@ -54,6 +59,12 @@ export abstract class BaseRepository<
     return this.delegate.update({ where: { id }, data });
   }
 
+  /**
+   * Named explicitly to avoid ambiguity with hardDelete — a caller must
+   * consciously pick one. Requires the model to have a `deletedAt` column;
+   * override findById/findMany in the concrete repository to filter
+   * deletedAt: null if this model supports soft-delete.
+   */
   async softDelete(id: string): Promise<TModel> {
     return this.delegate.update({
       where: { id },
@@ -71,24 +82,35 @@ export abstract class BaseRepository<
 
   /**
    * Offset-based pagination with filtering, sorting and search support.
-   * Concrete repositories pass in a pre-built `where` clause for their
-   * model-specific search/filter logic.
+   * limit is clamped to [1, 100] — an unbounded client-supplied limit
+   * would let a single request pull the entire table.
    */
   async paginate(
     params: PaginationParams,
     where: Record<string, unknown> = {},
-    include?: Record<string, unknown>,
+    options: {
+      orderBy?: Record<string, unknown>;
+      include?: Record<string, unknown>;
+    } = {},
   ): Promise<PaginatedResult<TModel>> {
-    const page = params.page && params.page > 0 ? params.page : 1;
-    const limit = params.limit && params.limit > 0 ? params.limit : 20;
+    const page = Math.max(1, params.page ?? 1);
+    const limit = Math.min(Math.max(1, params.limit ?? 20), 100);
     const skip = (page - 1) * limit;
 
-    const orderBy = params.sortBy
-      ? { [params.sortBy]: params.sortOrder ?? 'desc' }
-      : { createdAt: 'desc' as const };
+    const orderBy =
+      options.orderBy ??
+      (params.sortBy
+        ? { [params.sortBy]: params.sortOrder ?? 'desc' }
+        : { createdAt: 'desc' as const });
 
     const [data, total] = await Promise.all([
-      this.delegate.findMany({ where, skip, take: limit, orderBy, include }),
+      this.delegate.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy,
+        ...(options.include ? { include: options.include } : {}),
+      }),
       this.delegate.count({ where }),
     ]);
 
@@ -114,15 +136,17 @@ export abstract class BaseRepository<
     cursor: string | undefined,
     take = 20,
   ): Promise<{ data: TModel[]; nextCursor: string | null }> {
+    const clampedTake = Math.min(Math.max(1, take), 100);
+
     const items: TModel[] = await this.delegate.findMany({
       where,
-      take: take + 1,
+      take: clampedTake + 1,
       ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
       orderBy: { id: 'desc' },
     });
 
-    const hasMore = items.length > take;
-    const data = hasMore ? items.slice(0, take) : items;
+    const hasMore = items.length > clampedTake;
+    const data = hasMore ? items.slice(0, clampedTake) : items;
     const nextCursor = hasMore
       ? (data[data.length - 1] as unknown as { id: string }).id
       : null;

@@ -13,5 +13,10 @@ export interface SmsProvider {
 }
 
 export interface PushProvider {
-  send(token: string, title: string, body: string, data?: Record<string, string>): Promise<SendResult>;
+  send(
+    token: string,
+    title: string,
+    body: string,
+    data?: Record<string, string>,
+  ): Promise<SendResult>;
 }

@@ -65,20 +65,24 @@ export class UsersRepository extends BaseRepository<User, Prisma.UserDelegate> {
     };
 
     return this.paginate(pagination, where, {
-      userRoles: { include: { role: true } },
-      profile: { select: { firstName: true, lastName: true, avatarUrl: true } },
-      userMemberships: {
-        where: { status: { in: ['ACTIVE', 'PENDING'] } },
-        take: 1,
-        orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          memberId: true,
-          status: true,
-          startDate: true,
-          endDate: true,
-          rewardPoints: true,
-          plan: { select: { id: true, name: true, price: true } },
+      include: {
+        userRoles: { include: { role: true } },
+        profile: {
+          select: { firstName: true, lastName: true, avatarUrl: true },
+        },
+        userMemberships: {
+          where: { status: { in: ['ACTIVE', 'PENDING'] } },
+          take: 1,
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            memberId: true,
+            status: true,
+            startDate: true,
+            endDate: true,
+            rewardPoints: true,
+            plan: { select: { id: true, name: true, price: true } },
+          },
         },
       },
     });

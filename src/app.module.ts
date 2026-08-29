@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import {
   APP_GUARD,
@@ -14,14 +14,12 @@ import type Redis from 'ioredis';
 
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
+import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { JwtAuthGuard } from './core/auth/guards/jwt-auth.guard';
 import { RolesGuard } from './core/rbac/guards/roles.guard';
 
 import configuration from './config/configuration';
 import { validate } from './config/env.validation';
-
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
 
 // ---------- Core / Infrastructure ----------
 import { LoggerModule } from './core/logger/logger.module';
@@ -30,7 +28,6 @@ import { RedisModule } from './core/redis/redis.module';
 import { PrismaModule } from './database/prisma/prisma.module';
 import { DatabaseModule } from './database/database.module';
 import { RateLimitModule } from './core/rate-limit/rate-limit.module';
-import { CacheModule } from './core/cache/cache.module';
 import { AuditLogModule } from './core/audit-logs/audit-log.module';
 import { NotificationsModule } from './core/notifications/notifications.module';
 import { AuthModule } from './core/auth/auth.module';
@@ -40,9 +37,9 @@ import { FeatureFlagsModule } from './core/feature-flags/feature-flags.module';
 import { FilesModule } from './core/files/files.module';
 import { SearchModule } from './core/search/search.module';
 import { MailModule } from './core/notifications/mail/mail.module';
-// import { JobsModule } from './core/jobs/jobs.module';
-// import { WebhooksModule } from './core/webhooks/webhooks.module';
-// import { ComplianceModule } from './core/compliance/compliance.module';
+import { JobsModule } from './core/jobs/jobs.module';
+import { WebhooksModule } from './core/webhooks/webhooks.module';
+import { ComplianceModule } from './core/compliance/compliance.module';
 import { TaxModule } from './core/tax/tax.module';
 import { SystemModule } from './core/system/system.module';
 import { HealthModule } from './core/system/health/health.module';
@@ -56,11 +53,10 @@ import { LoginHistoryModule } from './modules/login-history/login-history.module
 
 import { CustomersModule } from './modules/customers/customers.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
-import { AttributesModule } from './modules/attributes/attributes.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
 import { OrderModule } from './modules/orders/order.module';
 import { BagModule } from './modules/bag/bag.module';
 import { WishlistModule } from './modules/wishlist/wishlist.module';
-import { ReviewsModule } from './modules/reviews/reviews.module';
 
 import { CouponModule } from './modules/marketing/coupon.module';
 import { WalletModule } from './modules/finance/wallet.module';
@@ -102,7 +98,6 @@ import { SettingsModule } from './modules/settings/settings.module';
     PrismaModule,
     DatabaseModule,
     RateLimitModule,
-    CacheModule,
     AuditLogModule,
     MailModule,
     NotificationsModule,
@@ -110,9 +105,9 @@ import { SettingsModule } from './modules/settings/settings.module';
     FeatureFlagsModule,
     FilesModule,
     SearchModule,
-    // JobsModule,
-    // WebhooksModule,
-    // ComplianceModule,
+    JobsModule,
+    WebhooksModule,
+    ComplianceModule,
     TaxModule,
     SystemModule,
     HealthModule,
@@ -131,11 +126,10 @@ import { SettingsModule } from './modules/settings/settings.module';
     // -------------------- Commerce Domain --------------------
     CustomersModule,
     CatalogModule,
-    AttributesModule,
+    InventoryModule,
     OrderModule,
     BagModule,
     WishlistModule,
-    ReviewsModule,
 
     // -------------------- Marketing & Finance --------------------
     CouponModule,
@@ -150,11 +144,7 @@ import { SettingsModule } from './modules/settings/settings.module';
     SettingsModule,
   ],
 
-  controllers: [AppController],
-
   providers: [
-    AppService,
-
     // ==================== GUARDS (order matters) ====================
     // 1. ThrottlerGuard   → Perimeter rate limiting
     // 2. JwtAuthGuard     → Populates request.user
@@ -176,4 +166,8 @@ import { SettingsModule } from './modules/settings/settings.module';
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(RequestIdMiddleware).forRoutes('*');
+  }
+}

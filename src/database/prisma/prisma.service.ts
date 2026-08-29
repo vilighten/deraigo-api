@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaClient, Prisma } from '../../generated/prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { decimalExtension } from './extensions/decimal.extension';
 
 /**
  * Thrown when an optimistic-locking write loses the race (the `version`
@@ -50,6 +51,12 @@ export class PrismaService
         { emit: 'event', level: 'error' },
       ],
     });
+
+    // Apply the Decimal→Number extension onto this instance. $extends()
+    // returns a new client (it can't mutate `this` since we're subclassing
+    // PrismaClient), so we copy its methods onto `this` — every `prisma.x.y()`
+    // and `$transaction()` call from here on runs through the extension.
+    Object.assign(this, this.$extends(decimalExtension));
 
     // Properly typed event listeners
     this.$on('warn' as never, (e: unknown) => {

@@ -12,14 +12,14 @@ export function loginAlertTemplate(params: {
   const { firstName, browser, os, ipAddress, location, time } = params;
 
   const body = `
-    <p style="margin:0 0 16px;">Hi ${firstName},</p>
+    <p style="margin:0 0 6px;font-size:15px;color:#111827;">Hi ${firstName},</p>
     <p style="margin:0 0 8px;">We noticed a new sign-in to your account:</p>
     ${securityAlertCard(
       [
         { label: 'Time', value: time },
         {
           label: 'Device',
-          value: `${os ?? 'Unknown'} &middot; ${browser ?? 'Unknown'}`,
+          value: `${os ?? 'Unknown'} · ${browser ?? 'Unknown'}`,
         },
         { label: 'IP Address', value: ipAddress ?? 'Unknown' },
         { label: 'Location', value: location ?? 'Unknown' },
@@ -27,7 +27,7 @@ export function loginAlertTemplate(params: {
       'warning',
     )}
     ${primaryButton('Review account activity', 'https://deraigo.com/account/security')}
-    <p style="margin:0;color:#6b7280;">If this wasn't you, please reset your password immediately and review your active sessions.</p>
+    <p style="margin:0;color:#6b7280;font-size:13px;">If this wasn’t you, please reset your password immediately and review your active sessions.</p>
   `;
   return baseEmailLayout('New sign-in detected', body);
 }

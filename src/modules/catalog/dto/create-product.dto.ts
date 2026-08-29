@@ -13,7 +13,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { CreateProductVariantDto } from './create-product-variant.dto';
+import { CreateProductVariantDto } from './product-variant.dto';
 
 export class CreateProductDto {
   @ApiProperty({ example: 'Performance Boxer Briefs' })
@@ -44,20 +44,43 @@ export class CreateProductDto {
 
   @ApiPropertyOptional({ description: 'Category id' })
   @IsOptional()
-  @IsString()
   @IsUUID()
   categoryId?: string;
 
-  @ApiPropertyOptional({ example: 'Deraigo' })
+  @ApiPropertyOptional({ description: 'Brand id' })
   @IsOptional()
-  @IsString()
-  brand?: string;
+  @IsUUID()
+  brandId?: string;
 
-  @ApiPropertyOptional({ type: [String], example: ['sports', 'breathable'] })
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['sports', 'breathable'],
+    description:
+      'Fast-read cache — merged automatically with tagIds names on write. ' +
+      'You can pass free-text tags here even without a matching Tag entity.',
+  })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   tags?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Collection ids to attach this product to',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  collectionIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Tag ids to attach this product to (proper Tag entities)',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  tagIds?: string[];
 
   @ApiPropertyOptional({ example: 'male' })
   @IsOptional()
@@ -81,7 +104,10 @@ export class CreateProductDto {
   @Min(0)
   costPrice?: number;
 
-  @ApiPropertyOptional({ default: 0 })
+  @ApiPropertyOptional({
+    default: 0,
+    description: 'Only used for simple (no-variant) products',
+  })
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -98,7 +124,11 @@ export class CreateProductDto {
   @IsString()
   thumbnail?: string;
 
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Fallback flat image list — prefer POST /product-images for ordering + alt text',
+  })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(10)

@@ -1,7 +1,6 @@
 import { baseEmailLayout } from './base-layout.template';
 import { statusBadge, primaryButton, type BadgeTone } from './components';
 
-/** Maps common order statuses to a badge tone so the color is meaningful, not random. */
 function toneForStatus(status: string): BadgeTone {
   const s = status.toLowerCase();
   if (s.includes('cancel') || s.includes('fail')) return 'danger';
@@ -28,14 +27,14 @@ export function orderStatusUpdateTemplate(params: {
   } = params;
 
   const body = `
-    <p style="margin:0 0 16px;">Hi ${customerName},</p>
-    <p style="margin:0 0 16px;">Your order <strong>#${orderNumber}</strong> status has been updated to:</p>
+    <p style="margin:0 0 6px;font-size:15px;color:#111827;">Hi ${customerName},</p>
+    <p style="margin:0 0 12px;">Your order <strong>#${orderNumber}</strong> status has been updated to:</p>
     <p style="margin:0 0 20px;">${statusBadge(status, toneForStatus(status))}</p>
     ${
       trackingNumber
-        ? `<p style="margin:0 0 16px;color:#374151;">Tracking Number: <strong>${trackingNumber}</strong>${
-            courier ? ` (${courier})` : ''
-          }</p>`
+        ? `<p style="margin:0 0 16px;color:#374151;">
+            Tracking Number: <strong>${trackingNumber}</strong>${courier ? ` (${courier})` : ''}
+           </p>`
         : ''
     }
     ${trackingUrl ? primaryButton('Track your order', trackingUrl) : ''}

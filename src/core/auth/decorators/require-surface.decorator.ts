@@ -9,4 +9,5 @@ import { LoginSurface } from '../../../generated/prisma/client';
  * Session row (via JwtStrategy), not from the JWT payload — see
  * token-payload.interface.ts doc comment.
  */
-export const RequireSurface = (...surfaces: LoginSurface[]) => SetMetadata(AUDIENCE_KEY, surfaces);
+export const RequireSurface = (...surfaces: LoginSurface[]) =>
+  SetMetadata(AUDIENCE_KEY, surfaces);

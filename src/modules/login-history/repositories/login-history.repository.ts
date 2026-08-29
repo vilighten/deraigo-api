@@ -29,7 +29,9 @@ export class LoginHistoryRepository extends BaseRepository<
       { ...pagination, sortBy: pagination.sortBy ?? 'loginAt' },
       where,
       {
-        user: { select: { id: true, email: true, username: true } },
+        include: {
+          user: { select: { id: true, email: true, username: true } },
+        },
       },
     );
   }

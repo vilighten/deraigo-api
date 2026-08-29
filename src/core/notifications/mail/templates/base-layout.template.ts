@@ -1,8 +1,6 @@
 /**
- * Shared premium layout for all Deraigo transactional emails.
- * Apple + Stripe inspired: black & white luxury base with a blue accent.
- * Every template composes its body HTML and passes it in here so that
- * header, footer, help section, and typography stay 100% consistent.
+ * Premium Deraigo email layout
+ * Clean white header with logo only + strong footer
  */
 export function baseEmailLayout(title: string, bodyHtml: string): string {
   const year = new Date().getFullYear();
@@ -16,50 +14,69 @@ export function baseEmailLayout(title: string, bodyHtml: string): string {
     <meta name="color-scheme" content="light" />
     <title>${title}</title>
   </head>
-  <body style="margin:0;padding:0;background-color:#f5f7fb;font-family:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f5f7fb;padding:40px 16px;">
+  <body style="margin:0;padding:0;background-color:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f3f4f6;padding:28px 12px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:20px;overflow:hidden;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.05);">
 
-            <!-- HEADER -->
+            <!-- HEADER (Logo only - Centered) -->
             <tr>
-              <td align="center" style="background-color:#0a0a0a;padding:44px 40px;">
-                <div style="color:#ffffff;font-size:26px;font-weight:800;letter-spacing:4px;">DERAIGO</div>
-                <div style="margin-top:8px;font-size:12px;font-weight:600;letter-spacing:2px;color:#3b82f6;text-transform:uppercase;">Move With Power</div>
+              <td align="center" style="background-color:#ffffff;padding:26px 28px 18px;border-bottom:1px solid #f0f0f0;">
+                <img 
+                  src="https://res.cloudinary.com/dego5l0i6/image/upload/v1786906356/g2prcpgojgcrgisxbjl4.png" 
+                  alt="Deraigo" 
+                  width="78" 
+                  style="display:block;border:0;margin:0 auto;" 
+                />
               </td>
             </tr>
 
             <!-- BODY -->
             <tr>
-              <td style="padding:44px 40px;color:#374151;font-size:15px;line-height:1.7;">
+              <td style="padding:36px 32px 28px;color:#374151;font-size:15px;line-height:1.65;">
                 ${bodyHtml}
               </td>
             </tr>
 
             <!-- HELP SECTION -->
             <tr>
-              <td style="padding:28px 40px;background-color:#fafafa;border-top:1px solid #eeeeee;">
-                <div style="font-size:16px;font-weight:700;color:#111827;margin-bottom:10px;">Need help?</div>
-                <div style="font-size:13px;color:#6b7280;line-height:1.7;">
-                  Email us at <a href="mailto:support@deraigo.com" style="color:#2563eb;text-decoration:none;font-weight:600;">support@deraigo.com</a><br/>
-                  Our team is available for account, security, order and technical questions.
+              <td style="padding:18px 32px;background-color:#fafafa;border-top:1px solid #f0f0f0;">
+                <div style="font-size:13px;font-weight:600;color:#111827;margin-bottom:4px;">Need help?</div>
+                <div style="font-size:13px;color:#6b7280;line-height:1.5;">
+                  Email us at <a href="mailto:support@deraigo.com" style="color:#2563eb;text-decoration:none;font-weight:500;">support@deraigo.com</a>
                 </div>
               </td>
             </tr>
 
-            <!-- FOOTER -->
+            <!-- FOOTER (Improved) -->
             <tr>
-              <td align="center" style="padding:32px 40px;background-color:#0a0a0a;color:#9ca3af;font-size:12px;line-height:1.8;">
-                <div style="font-size:14px;font-weight:700;color:#ffffff;letter-spacing:1px;margin-bottom:8px;">DERAIGO</div>
-                <div>Smart Commerce. Trusted Experience.</div>
-                <div style="margin:16px 0;">
-                  <a href="https://deraigo.com/help" style="color:#9ca3af;text-decoration:none;margin:0 8px;">Help Center</a>|
-                  <a href="https://deraigo.com/privacy" style="color:#9ca3af;text-decoration:none;margin:0 8px;">Privacy</a>|
-                  <a href="https://deraigo.com/terms" style="color:#9ca3af;text-decoration:none;margin:0 8px;">Terms</a>
+              <td align="center" style="padding:26px 32px;background-color:#0a0a0a;color:#9ca3af;font-size:12px;line-height:1.7;">
+                
+                <div style="font-size:13px;font-weight:700;color:#ffffff;letter-spacing:1.2px;margin-bottom:6px;">DERAIGO</div>
+                <div style="color:#9ca3af;margin-bottom:16px;font-size:12px;">Smart Commerce. Trusted Experience.</div>
+
+                <!-- Social Links -->
+                <div style="margin-bottom:14px;">
+                  <a href="https://instagram.com/deraigo.official" style="color:#9ca3af;text-decoration:none;margin:0 7px;">Instagram</a>
+                  <span style="color:#4b5563;">·</span>
+                  <a href="https://facebook.com/deraigo" style="color:#9ca3af;text-decoration:none;margin:0 7px;">Facebook</a>
+                  <span style="color:#4b5563;">·</span>
+                  <a href="https://linkedin.com/company/deraigo" style="color:#9ca3af;text-decoration:none;margin:0 7px;">LinkedIn</a>
+                  <span style="color:#4b5563;">·</span>
+                  <a href="https://deraigo.com" style="color:#9ca3af;text-decoration:none;margin:0 7px;">Website</a>
                 </div>
-                <div>&copy; ${year} Deraigo. All rights reserved.</div>
-                <div style="margin-top:12px;color:#6b7280;">This is an automated message &mdash; please do not reply directly to this email.</div>
+
+                <!-- Legal Links -->
+                <div style="margin-bottom:12px;">
+                  <a href="https://deraigo.com/help" style="color:#9ca3af;text-decoration:none;margin:0 6px;">Help Center</a>
+                  <span style="color:#4b5563;">·</span>
+                  <a href="https://deraigo.com/privacy" style="color:#9ca3af;text-decoration:none;margin:0 6px;">Privacy</a>
+                  <span style="color:#4b5563;">·</span>
+                  <a href="https://deraigo.com/terms" style="color:#9ca3af;text-decoration:none;margin:0 6px;">Terms</a>
+                </div>
+
+                <div style="color:#6b7280;font-size:11px;">&copy; ${year} Deraigo. All rights reserved.</div>
               </td>
             </tr>
 

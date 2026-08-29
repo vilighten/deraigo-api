@@ -23,13 +23,15 @@ export class SessionsRepository extends BaseRepository<
     };
 
     return this.paginate(pagination, where, {
-      user: {
-        select: {
-          id: true,
-          email: true,
-          username: true,
-          profile: {
-            select: { firstName: true, lastName: true },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            username: true,
+            profile: {
+              select: { firstName: true, lastName: true },
+            },
           },
         },
       },

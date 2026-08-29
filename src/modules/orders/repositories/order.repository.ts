@@ -72,7 +72,7 @@ export class OrderRepository extends BaseRepository<
     };
 
     return this.paginate(pagination, where, {
-      items: true,
+      include: { items: true },
     });
   }
 

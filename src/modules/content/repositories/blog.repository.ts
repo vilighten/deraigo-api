@@ -25,15 +25,17 @@ export class BlogRepository extends BaseRepository<Blog, Prisma.BlogDelegate> {
     };
 
     return this.paginate(pagination, where, {
-      author: {
-        select: {
-          id: true,
-          username: true,
-          email: true,
-          profile: {
-            select: {
-              firstName: true,
-              lastName: true,
+      include: {
+        author: {
+          select: {
+            id: true,
+            username: true,
+            email: true,
+            profile: {
+              select: {
+                firstName: true,
+                lastName: true,
+              },
             },
           },
         },
