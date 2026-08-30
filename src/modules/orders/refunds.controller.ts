@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../../../core/rbac/decorators/roles.decorator';
-import { CurrentUser } from '../../../core/auth/decorators/current-user.decorator';
+import { Roles } from '../../core/rbac/decorators/roles.decorator';
+import { CurrentUser } from '../../core/auth/decorators/current-user.decorator';
 import { RefundsService } from './refunds.service';
 import { CreateRefundDto, ProcessRefundDto } from './dto/refund.dto';
 
@@ -27,13 +27,18 @@ export class RefundsController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Request a refund for an order' })
+  @ApiOperation({
+    summary:
+      'Request a refund for an order — optionally linked to a Return/RMA request',
+  })
   create(@Body() dto: CreateRefundDto, @CurrentUser('sub') actorId: string) {
     return this.refundsService.create(dto, actorId);
   }
 
   @Post(':id/process')
-  @ApiOperation({ summary: 'Approve or reject a pending refund request' })
+  @ApiOperation({
+    summary: 'Approve (process) or reject a pending refund request',
+  })
   process(
     @Param('id') id: string,
     @Body() dto: ProcessRefundDto,

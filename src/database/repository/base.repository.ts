@@ -1,10 +1,10 @@
-import { PrismaService } from './prisma/prisma.service';
-import { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { Prisma } from '../../generated/prisma/client';
 
 import {
   PaginationParams,
   PaginatedResult,
-} from '../common/interfaces/pagination.interface';
+} from '../../common/interfaces/pagination.interface';
 
 /**
  * Minimal common surface every Prisma delegate exposes — narrowed just

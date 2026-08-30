@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma/prisma.service';
-import { BaseRepository } from '../../../database/base.repository';
+import { BaseRepository } from '../../../database/repository/base.repository';
 import {
   Order,
   OrderTimelineStatus,
@@ -9,6 +9,19 @@ import {
   ShippingStatus,
 } from '../../../generated/prisma/client';
 import { PaginationParams } from '../../../common/interfaces/pagination.interface';
+
+export interface ResolvedOrderItem {
+  productId: string;
+  variantId?: string;
+  name: string;
+  image?: string;
+  sku?: string;
+  size?: string;
+  color?: string;
+  quantity: number;
+  price: number;
+  subtotal: number;
+}
 
 @Injectable()
 export class OrderRepository extends BaseRepository<
@@ -25,6 +38,7 @@ export class OrderRepository extends BaseRepository<
       paymentStatus?: PaymentStatus;
       shippingStatus?: ShippingStatus;
       userId?: string;
+      channelKey?: string;
     },
     pagination: PaginationParams,
   ) {
@@ -36,6 +50,7 @@ export class OrderRepository extends BaseRepository<
         ? { shippingStatus: filters.shippingStatus }
         : {}),
       ...(filters.userId ? { userId: filters.userId } : {}),
+      ...(filters.channelKey ? { channelKey: filters.channelKey } : {}),
       ...(filters.search
         ? {
             OR: [
@@ -83,16 +98,29 @@ export class OrderRepository extends BaseRepository<
         items: {
           include: {
             product: { select: { id: true, name: true, thumbnail: true } },
+            variant: { select: { id: true, sku: true } },
+            returnItems: true,
           },
         },
         timeline: { orderBy: { createdAt: 'desc' } },
         user: { select: { id: true, email: true, username: true } },
+        returnRequests: {
+          include: { items: true },
+          orderBy: { createdAt: 'desc' },
+        },
+        orderRefunds: { orderBy: { createdAt: 'desc' } },
+        channel: { select: { id: true, key: true, name: true } },
       },
     });
   }
 
   async findByOrderNumber(orderNumber: string) {
     return this.prisma.order.findUnique({ where: { orderNumber } });
+  }
+
+  /** Idempotent-replay lookup — see CreateOrderDto.idempotencyKey doc. */
+  async findByIdempotencyKey(key: string) {
+    return this.prisma.order.findUnique({ where: { idempotencyKey: key } });
   }
 
   async generateOrderNumber(): Promise<string> {
@@ -110,25 +138,34 @@ export class OrderRepository extends BaseRepository<
     return orderNumber;
   }
 
+  /**
+   * Creates the order + items in one transaction, and decrements stock at
+   * the correct level per item: ProductVariant.stock (optimistic-locked via
+   * `version`) when a variant was ordered, Product.stock otherwise. Writes
+   * a StockMovement row for every decrement so it's auditable the same way
+   * a manual adjustment or a return-restock is.
+   */
   async createWithItems(params: {
     orderData: Prisma.OrderUncheckedCreateInput;
-    items: Array<{
-      productId: string;
-      name: string;
-      image?: string;
-      sku?: string;
-      size?: string;
-      color?: string;
-      quantity: number;
-      price: number;
-      subtotal: number;
-    }>;
+    items: ResolvedOrderItem[];
   }): Promise<Order> {
     return this.prisma.executeInTransaction(async (tx) => {
       const order = await tx.order.create({ data: params.orderData });
 
       await tx.orderItem.createMany({
-        data: params.items.map((item) => ({ ...item, orderId: order.id })),
+        data: params.items.map((item) => ({
+          orderId: order.id,
+          productId: item.productId,
+          variantId: item.variantId,
+          name: item.name,
+          image: item.image,
+          sku: item.sku,
+          size: item.size,
+          color: item.color,
+          quantity: item.quantity,
+          price: item.price,
+          subtotal: item.subtotal,
+        })),
       });
 
       await tx.orderTimeline.create({
@@ -139,15 +176,74 @@ export class OrderRepository extends BaseRepository<
         },
       });
 
-      // Decrement stock for each item ordered
       for (const item of params.items) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: {
-            stock: { decrement: item.quantity },
-            sold: { increment: item.quantity },
-          },
-        });
+        if (item.variantId) {
+          const variant = await tx.productVariant.findUniqueOrThrow({
+            where: { id: item.variantId },
+          });
+
+          if (variant.trackInventory) {
+            const newStock = variant.stock - item.quantity;
+            if (newStock < 0) {
+              throw new ConflictException(
+                `Insufficient stock for variant (available: ${variant.stock})`,
+              );
+            }
+
+            const result = await tx.productVariant.updateMany({
+              where: { id: item.variantId, version: variant.version },
+              data: { stock: newStock, version: { increment: 1 } },
+            });
+            if (result.count === 0) {
+              throw new ConflictException(
+                'Stock was modified concurrently — please retry checkout',
+              );
+            }
+
+            await tx.stockMovement.create({
+              data: {
+                variantId: item.variantId,
+                type: 'SALE',
+                quantity: -item.quantity,
+                balanceAfter: newStock,
+                referenceId: order.id,
+                reason: `Order ${order.orderNumber}`,
+              },
+            });
+          }
+
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { sold: { increment: item.quantity } },
+          });
+        } else {
+          // Simple (non-variant) product — same optimistic-lock pattern as
+          // ProductRepository.adjustStock, inlined here since this write
+          // must be part of the same order-creation transaction.
+          const product = await tx.product.findUniqueOrThrow({
+            where: { id: item.productId },
+          });
+          const newStock = product.stock - item.quantity;
+          if (newStock < 0) {
+            throw new ConflictException(
+              `Insufficient stock for "${product.name}" (available: ${product.stock})`,
+            );
+          }
+
+          const result = await tx.product.updateMany({
+            where: { id: item.productId, version: product.version },
+            data: {
+              stock: newStock,
+              sold: { increment: item.quantity },
+              version: { increment: 1 },
+            },
+          });
+          if (result.count === 0) {
+            throw new ConflictException(
+              'Stock was modified concurrently — please retry checkout',
+            );
+          }
+        }
       }
 
       return order;

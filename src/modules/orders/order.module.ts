@@ -3,18 +3,27 @@ import { OrderController } from './order.controller';
 import { OrderService } from './order.service';
 import { OrderRepository } from './repositories/order.repository';
 import { NotificationsModule } from '../../core/notifications/notifications.module';
-import { OrderPrintService } from './services/order-print.service';
-import { OrderExportService } from './services/order-export.service';
+import { OrderPrintService } from './order-print.service';
+import { OrderExportService } from './order-export.service';
+import { ReturnsController } from './returns.controller';
+import { ReturnsService } from './returns.service';
+import { ReturnsRepository } from './repositories/returns.repository';
+import { RefundsController } from './refunds.controller';
+import { RefundsService } from './refunds.service';
+import { WalletModule } from '../../modules/finance/wallet.module';
 
 @Module({
-  imports: [NotificationsModule],
-  controllers: [OrderController],
+  imports: [NotificationsModule, WalletModule],
+  controllers: [OrderController, ReturnsController, RefundsController],
   providers: [
     OrderService,
     OrderRepository,
     OrderPrintService,
     OrderExportService,
+    ReturnsService,
+    ReturnsRepository,
+    RefundsService,
   ],
-  exports: [OrderService, OrderRepository],
+  exports: [OrderService, OrderRepository, ReturnsService],
 })
 export class OrderModule {}

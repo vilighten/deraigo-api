@@ -29,13 +29,27 @@ export async function seedInventory(prisma: PrismaClient): Promise<void> {
   });
 
   const suppliers = [
-    { name: 'Faisalabad Textile Mills', contactEmail: 'sales@ftm.pk', contactPhone: '+92-41-1112223' },
-    { name: 'Sialkot Activewear Exports', contactEmail: 'orders@sialkotactive.pk', contactPhone: '+92-52-4445556' },
-    { name: 'Karachi Knitwear Co.', contactEmail: 'info@karachiknitwear.pk', contactPhone: '+92-21-7778889' },
+    {
+      name: 'Faisalabad Textile Mills',
+      contactEmail: 'sales@ftm.pk',
+      contactPhone: '+92-41-1112223',
+    },
+    {
+      name: 'Sialkot Activewear Exports',
+      contactEmail: 'orders@sialkotactive.pk',
+      contactPhone: '+92-52-4445556',
+    },
+    {
+      name: 'Karachi Knitwear Co.',
+      contactEmail: 'info@karachiknitwear.pk',
+      contactPhone: '+92-21-7778889',
+    },
   ];
 
   for (const s of suppliers) {
-    const existing = await prisma.supplier.findFirst({ where: { name: s.name } });
+    const existing = await prisma.supplier.findFirst({
+      where: { name: s.name },
+    });
     if (!existing) {
       await prisma.supplier.create({ data: { ...s, isActive: true } });
     }

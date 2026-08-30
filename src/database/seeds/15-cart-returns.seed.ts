@@ -1,11 +1,22 @@
 import { Logger } from '@nestjs/common';
-import { PrismaClient, ReturnStatus, RefundStatus, RefundMethod } from '../../generated/prisma/client';
+import {
+  PrismaClient,
+  ReturnStatus,
+  RefundStatus,
+  RefundMethod,
+} from '../../generated/prisma/client';
 
 const logger = new Logger('seedCartAndReturns');
 
 export async function seedCartAndReturns(prisma: PrismaClient): Promise<void> {
-  const customers = await prisma.user.findMany({ where: { type: 'CUSTOMER' }, take: 4 });
-  const products = await prisma.product.findMany({ include: { variants: true }, take: 10 });
+  const customers = await prisma.user.findMany({
+    where: { type: 'CUSTOMER' },
+    take: 4,
+  });
+  const products = await prisma.product.findMany({
+    include: { variants: true },
+    take: 10,
+  });
   if (!customers.length || !products.length) {
     logger.warn('No customers/products found — skipping cart/returns seed.');
     return;
@@ -13,7 +24,9 @@ export async function seedCartAndReturns(prisma: PrismaClient): Promise<void> {
 
   // ── Active Bag with items for the first customer ──
   const cartUser = customers[0];
-  const existingBag = await prisma.bag.findUnique({ where: { userId: cartUser.id } });
+  const existingBag = await prisma.bag.findUnique({
+    where: { userId: cartUser.id },
+  });
   if (!existingBag) {
     const bagProducts = products.slice(1, 3);
     const items = bagProducts.map((p) => {
@@ -47,14 +60,21 @@ export async function seedCartAndReturns(prisma: PrismaClient): Promise<void> {
   }
 
   // ── AbandonedBag snapshot (guest checkout that never converted) ──
-  const existingAbandoned = await prisma.abandonedBag.findFirst({ where: { sessionId: 'guest-sess-dev-0001' } });
+  const existingAbandoned = await prisma.abandonedBag.findFirst({
+    where: { sessionId: 'guest-sess-dev-0001' },
+  });
   if (!existingAbandoned) {
     const abandonedProduct = products[4] ?? products[0];
     await prisma.abandonedBag.create({
       data: {
         sessionId: 'guest-sess-dev-0001',
         items: [
-          { productId: abandonedProduct.id, name: abandonedProduct.name, quantity: 1, price: Number(abandonedProduct.price) },
+          {
+            productId: abandonedProduct.id,
+            name: abandonedProduct.name,
+            quantity: 1,
+            price: Number(abandonedProduct.price),
+          },
         ],
       },
     });
@@ -67,7 +87,9 @@ export async function seedCartAndReturns(prisma: PrismaClient): Promise<void> {
   });
 
   if (orderWithItems && orderWithItems.items.length) {
-    const existingReturn = await prisma.returnRequest.findFirst({ where: { orderId: orderWithItems.id } });
+    const existingReturn = await prisma.returnRequest.findFirst({
+      where: { orderId: orderWithItems.id },
+    });
     if (!existingReturn) {
       const orderItem = orderWithItems.items[0];
 
@@ -103,9 +125,13 @@ export async function seedCartAndReturns(prisma: PrismaClient): Promise<void> {
     }
 
     // ── CouponUsage: redeem WELCOME10 against this order ──
-    const coupon = await prisma.coupon.findUnique({ where: { code: 'WELCOME10' } });
+    const coupon = await prisma.coupon.findUnique({
+      where: { code: 'WELCOME10' },
+    });
     if (coupon) {
-      const existingUsage = await prisma.couponUsage.findFirst({ where: { couponId: coupon.id, orderId: orderWithItems.id } });
+      const existingUsage = await prisma.couponUsage.findFirst({
+        where: { couponId: coupon.id, orderId: orderWithItems.id },
+      });
       if (!existingUsage) {
         await prisma.couponUsage.create({
           data: {
@@ -115,10 +141,15 @@ export async function seedCartAndReturns(prisma: PrismaClient): Promise<void> {
             discountAmount: Math.round(Number(orderWithItems.subtotal) * 0.1),
           },
         });
-        await prisma.coupon.update({ where: { id: coupon.id }, data: { usedCount: { increment: 1 } } });
+        await prisma.coupon.update({
+          where: { id: coupon.id },
+          data: { usedCount: { increment: 1 } },
+        });
       }
     }
   }
 
-  logger.log('Seeded a live bag, an abandoned bag, a return request with refund, and a coupon redemption.');
+  logger.log(
+    'Seeded a live bag, an abandoned bag, a return request with refund, and a coupon redemption.',
+  );
 }

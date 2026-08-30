@@ -32,22 +32,76 @@ function fakeHash(input: string): string {
 export async function seedAuthAndSecurity(prisma: PrismaClient): Promise<void> {
   // ── One staff user per operational role (mirrors ROLES in 02-rbac.seed-data.ts) ──
   const staffDefs = [
-    { roleName: 'ADMIN', email: 'admin.ops@deraigo.pk', username: 'deraigo_ops', firstName: 'Zainab', lastName: 'Malik', password: 'DeraigoAdmin@2026', twoFactor: true },
-    { roleName: 'INVENTORY_MANAGER', email: 'inventory@deraigo.pk', username: 'deraigo_inventory', firstName: 'Usman', lastName: 'Sheikh', password: 'DeraigoInventory@2026', twoFactor: false },
-    { roleName: 'SUPPORT_AGENT', email: 'support.agent@deraigo.pk', username: 'deraigo_support', firstName: 'Hina', lastName: 'Farooq', password: 'DeraigoSupport@2026', twoFactor: false },
-    { roleName: 'MARKETING_MANAGER', email: 'marketing@deraigo.pk', username: 'deraigo_marketing', firstName: 'Saad', lastName: 'Aziz', password: 'DeraigoMarketing@2026', twoFactor: false },
-    { roleName: 'FINANCE_MANAGER', email: 'finance@deraigo.pk', username: 'deraigo_finance', firstName: 'Mahnoor', lastName: 'Iqbal', password: 'DeraigoFinance@2026', twoFactor: true },
-    { roleName: 'CONTENT_EDITOR', email: 'content@deraigo.pk', username: 'deraigo_content', firstName: 'Danish', lastName: 'Ali', password: 'DeraigoContent@2026', twoFactor: false },
+    {
+      roleName: 'ADMIN',
+      email: 'admin.ops@deraigo.pk',
+      username: 'deraigo_ops',
+      firstName: 'Zainab',
+      lastName: 'Malik',
+      password: 'DeraigoAdmin@2026',
+      twoFactor: true,
+    },
+    {
+      roleName: 'INVENTORY_MANAGER',
+      email: 'inventory@deraigo.pk',
+      username: 'deraigo_inventory',
+      firstName: 'Usman',
+      lastName: 'Sheikh',
+      password: 'DeraigoInventory@2026',
+      twoFactor: false,
+    },
+    {
+      roleName: 'SUPPORT_AGENT',
+      email: 'support.agent@deraigo.pk',
+      username: 'deraigo_support',
+      firstName: 'Hina',
+      lastName: 'Farooq',
+      password: 'DeraigoSupport@2026',
+      twoFactor: false,
+    },
+    {
+      roleName: 'MARKETING_MANAGER',
+      email: 'marketing@deraigo.pk',
+      username: 'deraigo_marketing',
+      firstName: 'Saad',
+      lastName: 'Aziz',
+      password: 'DeraigoMarketing@2026',
+      twoFactor: false,
+    },
+    {
+      roleName: 'FINANCE_MANAGER',
+      email: 'finance@deraigo.pk',
+      username: 'deraigo_finance',
+      firstName: 'Mahnoor',
+      lastName: 'Iqbal',
+      password: 'DeraigoFinance@2026',
+      twoFactor: true,
+    },
+    {
+      roleName: 'CONTENT_EDITOR',
+      email: 'content@deraigo.pk',
+      username: 'deraigo_content',
+      firstName: 'Danish',
+      lastName: 'Ali',
+      password: 'DeraigoContent@2026',
+      twoFactor: false,
+    },
   ];
 
   const staffUsers: Array<Awaited<ReturnType<typeof prisma.user.create>>> = [];
   let adminUser: Awaited<ReturnType<typeof prisma.user.create>> | null = null;
 
   for (const def of staffDefs) {
-    let staffUser = await prisma.user.findUnique({ where: { email: def.email } });
+    let staffUser = await prisma.user.findUnique({
+      where: { email: def.email },
+    });
     if (!staffUser) {
-      const role = await prisma.role.findFirst({ where: { name: def.roleName } });
-      const passwordHash = await argon2.hash(def.password, { type: argon2.argon2id });
+      const role = await prisma.role.findFirst({
+        where: { name: def.roleName },
+      });
+      const passwordHash = await argon2.hash(def.password, {
+        type: argon2.argon2id,
+      });
 
       staffUser = await prisma.user.create({
         data: {
@@ -59,7 +113,9 @@ export async function seedAuthAndSecurity(prisma: PrismaClient): Promise<void> {
           isEmailVerified: true,
           emailVerifiedAt: new Date(),
           twoFactorEnabled: def.twoFactor,
-          profile: { create: { firstName: def.firstName, lastName: def.lastName } },
+          profile: {
+            create: { firstName: def.firstName, lastName: def.lastName },
+          },
           ...(role && { userRoles: { create: { roleId: role.id } } }),
         },
       });
@@ -69,7 +125,9 @@ export async function seedAuthAndSecurity(prisma: PrismaClient): Promise<void> {
   }
 
   if (!adminUser) {
-    throw new Error('[seedAuthAndSecurity] ADMIN staff user was not created — check 03-rbac.seed.ts ran first.');
+    throw new Error(
+      '[seedAuthAndSecurity] ADMIN staff user was not created — check 03-rbac.seed.ts ran first.',
+    );
   }
 
   // ── TwoFactorAuth for roles flagged twoFactor: true (dummy secrets — dev/staging only) ──
@@ -77,12 +135,14 @@ export async function seedAuthAndSecurity(prisma: PrismaClient): Promise<void> {
     const user = staffUsers.find((u) => u.email === def.email);
     if (!user) continue;
 
-    const existing2fa = await prisma.twoFactorAuth.findUnique({ where: { userId: user.id } });
+    const existing2fa = await prisma.twoFactorAuth.findUnique({
+      where: { userId: user.id },
+    });
     if (!existing2fa) {
       const backupCodes = await Promise.all(
-        Array.from({ length: 5 }, () => Math.random().toString(36).slice(2, 10)).map((code) =>
-          argon2.hash(code, { type: argon2.argon2id }),
-        ),
+        Array.from({ length: 5 }, () =>
+          Math.random().toString(36).slice(2, 10),
+        ).map((code) => argon2.hash(code, { type: argon2.argon2id })),
       );
       await prisma.twoFactorAuth.create({
         data: {
@@ -97,24 +157,36 @@ export async function seedAuthAndSecurity(prisma: PrismaClient): Promise<void> {
 
   // ── BlockedIp ──
   const blockedIp = '203.0.113.77';
-  const existingBlock = await prisma.blockedIp.findUnique({ where: { ipAddress: blockedIp } });
+  const existingBlock = await prisma.blockedIp.findUnique({
+    where: { ipAddress: blockedIp },
+  });
   if (!existingBlock) {
     await prisma.blockedIp.create({
-      data: { ipAddress: blockedIp, reason: 'Repeated failed login attempts (brute force pattern)', isActive: true },
+      data: {
+        ipAddress: blockedIp,
+        reason: 'Repeated failed login attempts (brute force pattern)',
+        isActive: true,
+      },
     });
   }
 
   // ── Per-user auth trail: Session, RefreshToken, LoginHistory, Device, ActivityLog ──
-  const customers = await prisma.user.findMany({ where: { type: 'CUSTOMER' }, take: 4 });
+  const customers = await prisma.user.findMany({
+    where: { type: 'CUSTOMER' },
+    take: 4,
+  });
   const allUsers = [...customers, ...staffUsers];
 
   for (const user of allUsers) {
-    const existingSession = await prisma.session.findFirst({ where: { userId: user.id } });
+    const existingSession = await prisma.session.findFirst({
+      where: { userId: user.id },
+    });
     if (existingSession) continue; // already seeded for this user
 
     const deviceId = `dev-${crypto.randomUUID().slice(0, 8)}`;
     const refreshTokenPlain = crypto.randomUUID();
-    const surface = user.type === 'STAFF' ? LoginSurface.ADMIN : LoginSurface.CLIENT;
+    const surface =
+      user.type === 'STAFF' ? LoginSurface.ADMIN : LoginSurface.CLIENT;
 
     const session = await prisma.session.create({
       data: {
@@ -196,9 +268,25 @@ export async function seedAuthAndSecurity(prisma: PrismaClient): Promise<void> {
 
   // ── AuditLog: a few admin actions ──
   const someProduct = await prisma.product.findFirst();
-  const auditEntries: Array<{ action: AuditAction; entity: string; entityId?: string; before?: object; after?: object }> = [
-    { action: AuditAction.CREATE, entity: 'Product', entityId: someProduct?.id, after: { status: 'ACTIVE' } },
-    { action: AuditAction.UPDATE, entity: 'Setting', before: { maintenanceMode: false }, after: { maintenanceMode: false } },
+  const auditEntries: Array<{
+    action: AuditAction;
+    entity: string;
+    entityId?: string;
+    before?: object;
+    after?: object;
+  }> = [
+    {
+      action: AuditAction.CREATE,
+      entity: 'Product',
+      entityId: someProduct?.id,
+      after: { status: 'ACTIVE' },
+    },
+    {
+      action: AuditAction.UPDATE,
+      entity: 'Setting',
+      before: { maintenanceMode: false },
+      after: { maintenanceMode: false },
+    },
     { action: AuditAction.LOGIN, entity: 'User', entityId: adminUser.id },
   ];
   for (const entry of auditEntries) {
@@ -218,7 +306,9 @@ export async function seedAuthAndSecurity(prisma: PrismaClient): Promise<void> {
   // ── EmailVerification + OtpLog samples ──
   const sampleUser = customers[0];
   if (sampleUser) {
-    const existingVerification = await prisma.emailVerification.findFirst({ where: { userId: sampleUser.id } });
+    const existingVerification = await prisma.emailVerification.findFirst({
+      where: { userId: sampleUser.id },
+    });
     if (!existingVerification) {
       await prisma.emailVerification.create({
         data: {
@@ -232,7 +322,9 @@ export async function seedAuthAndSecurity(prisma: PrismaClient): Promise<void> {
       });
     }
 
-    const existingOtp = await prisma.otpLog.findFirst({ where: { userId: sampleUser.id } });
+    const existingOtp = await prisma.otpLog.findFirst({
+      where: { userId: sampleUser.id },
+    });
     if (!existingOtp) {
       await prisma.otpLog.create({
         data: {
@@ -249,5 +341,7 @@ export async function seedAuthAndSecurity(prisma: PrismaClient): Promise<void> {
     }
   }
 
-  logger.log('Seeded ADMIN staff user, 2FA, blocked IP, sessions, refresh tokens, login history, devices, activity/audit logs, OTP & email verification.');
+  logger.log(
+    'Seeded ADMIN staff user, 2FA, blocked IP, sessions, refresh tokens, login history, devices, activity/audit logs, OTP & email verification.',
+  );
 }

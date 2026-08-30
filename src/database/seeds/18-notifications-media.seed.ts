@@ -12,20 +12,33 @@ import { unsplash, IMG } from './data/constants';
 
 const logger = new Logger('seedNotificationsMedia');
 
-export async function seedNotificationsAndMedia(prisma: PrismaClient): Promise<void> {
-  const customers = await prisma.user.findMany({ where: { type: 'CUSTOMER' }, take: 4 });
-  const order = await prisma.order.findFirst({ where: { userId: customers[0]?.id } });
+export async function seedNotificationsAndMedia(
+  prisma: PrismaClient,
+): Promise<void> {
+  const customers = await prisma.user.findMany({
+    where: { type: 'CUSTOMER' },
+    take: 4,
+  });
+  const order = await prisma.order.findFirst({
+    where: { userId: customers[0]?.id },
+  });
 
   // ── Notification + NotificationDelivery ──
   for (const user of customers) {
-    const existing = await prisma.notification.findFirst({ where: { receiverId: user.id } });
+    const existing = await prisma.notification.findFirst({
+      where: { receiverId: user.id },
+    });
     if (existing) continue;
 
     const notification = await prisma.notification.create({
       data: {
         title: 'Order confirmed',
-        message: order ? `Your order ${order.orderNumber} has been confirmed.` : 'Welcome to Deraigo!',
-        type: order ? NotificationType.ORDER_UPDATE : NotificationType.SYSTEM_ALERT,
+        message: order
+          ? `Your order ${order.orderNumber} has been confirmed.`
+          : 'Welcome to Deraigo!',
+        type: order
+          ? NotificationType.ORDER_UPDATE
+          : NotificationType.SYSTEM_ALERT,
         channel: NotificationChannel.IN_APP,
         receiverId: user.id,
         isRead: false,
@@ -46,7 +59,9 @@ export async function seedNotificationsAndMedia(prisma: PrismaClient): Promise<v
 
   // ── PushToken ──
   for (const user of customers) {
-    const existing = await prisma.pushToken.findFirst({ where: { userId: user.id } });
+    const existing = await prisma.pushToken.findFirst({
+      where: { userId: user.id },
+    });
     if (!existing) {
       await prisma.pushToken.create({
         data: {
@@ -66,7 +81,9 @@ export async function seedNotificationsAndMedia(prisma: PrismaClient): Promise<v
     { publicId: 'deraigo/product-sports-bra-1', id: IMG.womensBlackSportsBra },
   ];
   for (const m of mediaDefs) {
-    const existing = await prisma.media.findUnique({ where: { publicId: m.publicId } });
+    const existing = await prisma.media.findUnique({
+      where: { publicId: m.publicId },
+    });
     const media =
       existing ??
       (await prisma.media.create({
@@ -83,9 +100,13 @@ export async function seedNotificationsAndMedia(prisma: PrismaClient): Promise<v
         },
       }));
 
-    const uploader = await prisma.user.findFirst({ where: { isSuperAdmin: true } });
+    const uploader = await prisma.user.findFirst({
+      where: { isSuperAdmin: true },
+    });
     if (uploader) {
-      const existingUpload = await prisma.fileUpload.findFirst({ where: { mediaId: media.id } });
+      const existingUpload = await prisma.fileUpload.findFirst({
+        where: { mediaId: media.id },
+      });
       if (!existingUpload) {
         await prisma.fileUpload.create({
           data: {
@@ -101,5 +122,7 @@ export async function seedNotificationsAndMedia(prisma: PrismaClient): Promise<v
     }
   }
 
-  logger.log('Seeded notifications + delivery logs, push tokens, media assets, and file uploads.');
+  logger.log(
+    'Seeded notifications + delivery logs, push tokens, media assets, and file uploads.',
+  );
 }

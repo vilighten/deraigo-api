@@ -108,3 +108,47 @@ export const COLORS: Array<{ name: string; hexCode: string }> = [
 // ─── Sizes ───
 export const CLOTHING_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 export const SOCK_SIZES = ['S (UK 3-6)', 'M (UK 7-9)', 'L (UK 10-12)'];
+
+export const FEATURE_FLAGS_SEED = [
+  {
+    key: 'state-based-tax',
+    name: 'State-based tax resolution',
+    isEnabledStore: false,
+    isEnabledAdmin: true,
+  },
+  {
+    key: 'wallet-withdrawals',
+    name: 'Wallet withdrawals',
+    isEnabledStore: false,
+    isEnabledInsider: false,
+  },
+  { key: 'refund-to-wallet', name: 'Refund to wallet', isEnabledAdmin: false },
+  { key: 'flash-sales', name: 'Flash sales', isEnabledStore: false },
+  {
+    key: 'insider-membership',
+    name: 'Insider membership portal',
+    isEnabledInsider: false,
+  },
+  {
+    key: 'gift-cards',
+    name: 'Gift cards',
+    isEnabledStore: false,
+    isEnabledAdmin: false,
+  },
+  {
+    key: 'bulk-sticker-printing',
+    name: 'Bulk sticker printing',
+    isEnabledAdmin: true,
+  },
+  {
+    key: 'order-export',
+    name: 'Order export (Excel/CSV)',
+    isEnabledAdmin: true,
+  },
+  {
+    key: 'wallet-withdrawals',
+    name: 'Wallet withdrawals',
+    isEnabledStore: false, // dark launch — verify karein phir admin panel se on karein
+  },
+  // ... baaki
+];

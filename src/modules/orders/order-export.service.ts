@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
-import { PrismaService } from '../../../database/prisma/prisma.service';
-import { Prisma } from '../../../generated/prisma/client';
+import { PrismaService } from '../../database/prisma/prisma.service';
+import { Prisma } from '../../generated/prisma/client';
 
 type OrderFilters = {
   paymentStatus?: string;

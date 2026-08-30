@@ -26,8 +26,9 @@ import { LoggerModule } from './core/logger/logger.module';
 import { REDIS_CLIENT } from './core/redis/redis.provider';
 import { RedisModule } from './core/redis/redis.module';
 import { PrismaModule } from './database/prisma/prisma.module';
-import { DatabaseModule } from './database/database.module';
+// import { DatabaseModule } from './database/database.module';
 import { RateLimitModule } from './core/rate-limit/rate-limit.module';
+import { SecurityModule } from './core/security/security.module';
 import { AuditLogModule } from './core/audit-logs/audit-log.module';
 import { NotificationsModule } from './core/notifications/notifications.module';
 import { AuthModule } from './core/auth/auth.module';
@@ -96,8 +97,9 @@ import { SettingsModule } from './modules/settings/settings.module';
     LoggerModule,
     RedisModule,
     PrismaModule,
-    DatabaseModule,
+    // DatabaseModule,
     RateLimitModule,
+    SecurityModule,
     AuditLogModule,
     MailModule,
     NotificationsModule,

@@ -12,7 +12,7 @@ import {
   PaymentTransactionStatus,
   Prisma,
 } from '../../generated/prisma/client';
-import { BaseRepository } from '../../database/base.repository';
+import { BaseRepository } from '../../database/repository/base.repository';
 
 @Injectable()
 export class MembershipRepository extends BaseRepository<

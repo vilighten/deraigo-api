@@ -29,6 +29,11 @@ export class QueryOrderDto {
   @IsString()
   userId?: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  channelKey?: string;
+
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
   @Type(() => Number)

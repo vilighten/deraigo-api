@@ -1,20 +1,30 @@
 import { Logger } from '@nestjs/common';
-import { PrismaClient, StockTransferStatus, PurchaseOrderStatus } from '../../generated/prisma/client';
+import {
+  PrismaClient,
+  StockTransferStatus,
+  PurchaseOrderStatus,
+} from '../../generated/prisma/client';
 
 const logger = new Logger('seedPurchasing');
 
 export async function seedPurchasing(prisma: PrismaClient): Promise<void> {
-  const [mainWarehouse, secondWarehouse] = await prisma.warehouse.findMany({ take: 2 });
+  const [mainWarehouse, secondWarehouse] = await prisma.warehouse.findMany({
+    take: 2,
+  });
   const supplier = await prisma.supplier.findFirst();
   const variants = await prisma.productVariant.findMany({ take: 5 });
 
   if (!mainWarehouse || !secondWarehouse || !supplier || !variants.length) {
-    logger.warn('Warehouses/supplier/variants not found — run earlier seeders first. Skipping.');
+    logger.warn(
+      'Warehouses/supplier/variants not found — run earlier seeders first. Skipping.',
+    );
     return;
   }
 
   // ── StockTransfer: main → second warehouse, one COMPLETED, one PENDING ──
-  const existingTransfer = await prisma.stockTransfer.findFirst({ where: { variantId: variants[0].id } });
+  const existingTransfer = await prisma.stockTransfer.findFirst({
+    where: { variantId: variants[0].id },
+  });
   if (!existingTransfer) {
     await prisma.stockTransfer.create({
       data: {
@@ -29,7 +39,9 @@ export async function seedPurchasing(prisma: PrismaClient): Promise<void> {
     });
   }
   if (variants[1]) {
-    const existingTransfer2 = await prisma.stockTransfer.findFirst({ where: { variantId: variants[1].id } });
+    const existingTransfer2 = await prisma.stockTransfer.findFirst({
+      where: { variantId: variants[1].id },
+    });
     if (!existingTransfer2) {
       await prisma.stockTransfer.create({
         data: {
@@ -46,7 +58,9 @@ export async function seedPurchasing(prisma: PrismaClient): Promise<void> {
 
   // ── PurchaseOrder + items ──
   const poNumber = 'PO-2026-0001';
-  const existingPo = await prisma.purchaseOrder.findUnique({ where: { poNumber } });
+  const existingPo = await prisma.purchaseOrder.findUnique({
+    where: { poNumber },
+  });
   if (!existingPo) {
     const items = variants.slice(0, 3).map((v) => ({
       variantId: v.id,
@@ -54,7 +68,10 @@ export async function seedPurchasing(prisma: PrismaClient): Promise<void> {
       quantityReceived: 40,
       unitCost: Number(v.costPrice ?? 800),
     }));
-    const subtotal = items.reduce((sum, i) => sum + i.quantityOrdered * i.unitCost, 0);
+    const subtotal = items.reduce(
+      (sum, i) => sum + i.quantityOrdered * i.unitCost,
+      0,
+    );
 
     await prisma.purchaseOrder.create({
       data: {
@@ -73,7 +90,9 @@ export async function seedPurchasing(prisma: PrismaClient): Promise<void> {
   }
 
   const poNumber2 = 'PO-2026-0002';
-  const existingPo2 = await prisma.purchaseOrder.findUnique({ where: { poNumber: poNumber2 } });
+  const existingPo2 = await prisma.purchaseOrder.findUnique({
+    where: { poNumber: poNumber2 },
+  });
   if (!existingPo2 && variants[3]) {
     await prisma.purchaseOrder.create({
       data: {
@@ -86,7 +105,14 @@ export async function seedPurchasing(prisma: PrismaClient): Promise<void> {
         orderedAt: new Date(),
         expectedAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
         items: {
-          create: [{ variantId: variants[3].id, quantityOrdered: 40, quantityReceived: 0, unitCost: Number(variants[3].costPrice ?? 800) }],
+          create: [
+            {
+              variantId: variants[3].id,
+              quantityOrdered: 40,
+              quantityReceived: 0,
+              unitCost: Number(variants[3].costPrice ?? 800),
+            },
+          ],
         },
       },
     });

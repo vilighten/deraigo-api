@@ -1,5 +1,4 @@
 import { Logger } from '@nestjs/common';
-import * as crypto from 'crypto';
 import * as argon2 from 'argon2';
 import {
   PrismaClient,
@@ -16,7 +15,11 @@ import {
 const logger = new Logger('seedFinanceExtra');
 
 export async function seedFinanceExtra(prisma: PrismaClient): Promise<void> {
-  const customers = await prisma.user.findMany({ where: { type: 'CUSTOMER' }, take: 4, include: { wallet: true } });
+  const customers = await prisma.user.findMany({
+    where: { type: 'CUSTOMER' },
+    take: 4,
+    include: { wallet: true },
+  });
   if (!customers.length) {
     logger.warn('No customers found — skipping finance-extra seed.');
     return;
@@ -24,7 +27,9 @@ export async function seedFinanceExtra(prisma: PrismaClient): Promise<void> {
 
   // ── StoreCredit (from the return refund seeded in 11-cart-returns) ──
   const creditUser = customers[0];
-  const existingCredit = await prisma.storeCredit.findFirst({ where: { userId: creditUser.id } });
+  const existingCredit = await prisma.storeCredit.findFirst({
+    where: { userId: creditUser.id },
+  });
   if (!existingCredit) {
     const credit = await prisma.storeCredit.create({
       data: {
@@ -47,7 +52,9 @@ export async function seedFinanceExtra(prisma: PrismaClient): Promise<void> {
   // ── WithdrawalRequest (from wallet balance) ──
   const withdrawUser = customers[1] ?? customers[0];
   if (withdrawUser.wallet) {
-    const existingWithdrawal = await prisma.withdrawalRequest.findFirst({ where: { userId: withdrawUser.id } });
+    const existingWithdrawal = await prisma.withdrawalRequest.findFirst({
+      where: { userId: withdrawUser.id },
+    });
     if (!existingWithdrawal) {
       await prisma.withdrawalRequest.create({
         data: {
@@ -67,7 +74,9 @@ export async function seedFinanceExtra(prisma: PrismaClient): Promise<void> {
 
   // ── GiftCard + GiftCardTransaction ──
   const giftCardCode = 'DRG-GIFT-5000';
-  const existingGiftCard = await prisma.giftCard.findUnique({ where: { code: giftCardCode } });
+  const existingGiftCard = await prisma.giftCard.findUnique({
+    where: { code: giftCardCode },
+  });
   const pinHash = await argon2.hash('4821', { type: argon2.argon2id });
   const giftCard =
     existingGiftCard ??
@@ -83,20 +92,32 @@ export async function seedFinanceExtra(prisma: PrismaClient): Promise<void> {
       },
     }));
 
-  const existingGcTxn = await prisma.giftCardTransaction.findFirst({ where: { giftCardId: giftCard.id } });
+  const existingGcTxn = await prisma.giftCardTransaction.findFirst({
+    where: { giftCardId: giftCard.id },
+  });
   if (!existingGcTxn) {
     await prisma.giftCardTransaction.create({
-      data: { giftCardId: giftCard.id, type: GiftCardTransactionType.ISSUED, amount: 5000 },
+      data: {
+        giftCardId: giftCard.id,
+        type: GiftCardTransactionType.ISSUED,
+        amount: 5000,
+      },
     });
     await prisma.giftCardTransaction.create({
-      data: { giftCardId: giftCard.id, type: GiftCardTransactionType.REDEEMED, amount: 1500 },
+      data: {
+        giftCardId: giftCard.id,
+        type: GiftCardTransactionType.REDEEMED,
+        amount: 1500,
+      },
     });
   }
 
   // ── PaymentTransaction against the seeded demo orders ──
   const orders = await prisma.order.findMany({ take: 4 });
   for (const order of orders) {
-    const existingTxn = await prisma.paymentTransaction.findFirst({ where: { orderId: order.id } });
+    const existingTxn = await prisma.paymentTransaction.findFirst({
+      where: { orderId: order.id },
+    });
     if (existingTxn) continue;
 
     await prisma.paymentTransaction.create({
@@ -112,5 +133,7 @@ export async function seedFinanceExtra(prisma: PrismaClient): Promise<void> {
     });
   }
 
-  logger.log('Seeded store credit, a withdrawal request, a gift card with transactions, and payment transactions per order.');
+  logger.log(
+    'Seeded store credit, a withdrawal request, a gift card with transactions, and payment transactions per order.',
+  );
 }

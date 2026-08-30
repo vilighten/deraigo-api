@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma/prisma.service';
-import { BaseRepository } from '../../../database/base.repository';
+import { BaseRepository } from '../../../database/repository/base.repository';
 import {
   Category,
   CategoryStatus,

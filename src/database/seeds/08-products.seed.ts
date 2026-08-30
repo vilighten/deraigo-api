@@ -1,5 +1,9 @@
 import { Logger } from '@nestjs/common';
-import { PrismaClient, ProductStatus, StockMovementType } from '../../generated/prisma/client';
+import {
+  PrismaClient,
+  ProductStatus,
+  StockMovementType,
+} from '../../generated/prisma/client';
 import { IMG, unsplash } from './data/constants';
 import { slugify } from './06-taxonomy.seed';
 
@@ -373,13 +377,21 @@ const PRODUCTS: ProductDef[] = [
 export async function seedProducts(prisma: PrismaClient): Promise<void> {
   const existingCount = await prisma.product.count();
   if (existingCount >= PRODUCTS.length) {
-    logger.log(`Products already seeded (${existingCount} present) — skipping.`);
+    logger.log(
+      `Products already seeded (${existingCount} present) — skipping.`,
+    );
     return;
   }
 
-  const brand = await prisma.brand.findUniqueOrThrow({ where: { name: 'Deraigo' } });
-  const defaultWarehouse = await prisma.warehouse.findFirstOrThrow({ where: { isDefault: true } });
-  const secondWarehouse = await prisma.warehouse.findFirst({ where: { isDefault: false } });
+  const brand = await prisma.brand.findUniqueOrThrow({
+    where: { name: 'Deraigo' },
+  });
+  const defaultWarehouse = await prisma.warehouse.findFirstOrThrow({
+    where: { isDefault: true },
+  });
+  const secondWarehouse = await prisma.warehouse.findFirst({
+    where: { isDefault: false },
+  });
 
   const allColors = await prisma.color.findMany();
   const colorByName = new Map(allColors.map((c) => [c.name, c]));
@@ -391,9 +403,13 @@ export async function seedProducts(prisma: PrismaClient): Promise<void> {
   let seeded = 0;
 
   for (const def of PRODUCTS) {
-    const category = await prisma.category.findUnique({ where: { slug: def.categorySlug } });
+    const category = await prisma.category.findUnique({
+      where: { slug: def.categorySlug },
+    });
     if (!category) {
-      logger.warn(`Category not found for slug "${def.categorySlug}" — skipping "${def.name}".`);
+      logger.warn(
+        `Category not found for slug "${def.categorySlug}" — skipping "${def.name}".`,
+      );
       continue;
     }
 
@@ -468,7 +484,12 @@ export async function seedProducts(prisma: PrismaClient): Promise<void> {
         for (const sizeName of sizeList) {
           const color = colorName ? colorByName.get(colorName) : null;
           const size = sizeName ? sizeByName.get(sizeName) : null;
-          const variantSku = `DRG-${skuBase}-${(color?.name ?? 'STD').slice(0, 3).toUpperCase()}-${(size?.name ?? 'OS').replace(/[^A-Z0-9]/gi, '').slice(0, 4).toUpperCase()}`;
+          const variantSku = `DRG-${skuBase}-${(color?.name ?? 'STD').slice(0, 3).toUpperCase()}-${(
+            size?.name ?? 'OS'
+          )
+            .replace(/[^A-Z0-9]/gi, '')
+            .slice(0, 4)
+            .toUpperCase()}`;
           const stock = Math.floor(Math.random() * 30) + 10;
           totalStock += stock;
 
@@ -524,7 +545,10 @@ export async function seedProducts(prisma: PrismaClient): Promise<void> {
         }
       }
 
-      await prisma.product.update({ where: { id: product.id }, data: { stock: totalStock } });
+      await prisma.product.update({
+        where: { id: product.id },
+        data: { stock: totalStock },
+      });
     }
     // Simple (non-variant) products have no ProductVariant row, so no
     // variant-level StockMovement is written — Product.stock (set above,
@@ -533,5 +557,7 @@ export async function seedProducts(prisma: PrismaClient): Promise<void> {
     seeded++;
   }
 
-  logger.log(`Seeded ${seeded} products (with variants, images, warehouse stock).`);
+  logger.log(
+    `Seeded ${seeded} products (with variants, images, warehouse stock).`,
+  );
 }

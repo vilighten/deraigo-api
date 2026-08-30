@@ -5,15 +5,26 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Min,
   MaxLength,
 } from 'class-validator';
-import { RefundMethod } from '../../../../generated/prisma/client';
+import { RefundMethod } from '../../../generated/prisma/client';
 
 export class CreateRefundDto {
   @ApiProperty()
   @IsString()
   orderId!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Link this refund to a Return/RMA request. When provided, the return ' +
+      'must already be RECEIVED/INSPECTED/RESTOCKED (i.e. the item physically ' +
+      'came back) before a refund can be requested against it.',
+  })
+  @IsOptional()
+  @IsUUID()
+  returnRequestId?: string;
 
   @ApiProperty({ example: 500 })
   @Type(() => Number)

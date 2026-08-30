@@ -3,11 +3,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { WalletRepository } from './wallet.repository';
+import { WalletRepository } from './repository/wallet.repository';
 import { PrismaService } from '../../database/prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
+import { EncryptionService } from '../../core/security/encryption.service';
+import { AuditLogService } from '../../core/audit-logs/audit-log.service';
+import { NotificationsService } from '../../core/notifications/notifications.service';
 import { CreateWithdrawalDto } from './dto/create-withdrawal.dto';
 import { ProcessWithdrawalDto } from './dto/process-withdrawal.dto';
-import { SettingsService } from '../settings/settings.service';
+import { WalletTransactionSource } from '../../generated/prisma/client';
 
 @Injectable()
 export class WalletService {
@@ -15,6 +19,9 @@ export class WalletService {
     private readonly walletRepository: WalletRepository,
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
+    private readonly encryptionService: EncryptionService,
+    private readonly auditLogService: AuditLogService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async getMyWallet(userId: string) {
@@ -26,11 +33,16 @@ export class WalletService {
     return this.walletRepository.findTransactions(wallet.id, page, limit);
   }
 
-  async credit(userId: string, amount: number, source: string, note?: string) {
+  async credit(
+    userId: string,
+    amount: number,
+    source: WalletTransactionSource,
+    note?: string,
+  ) {
     return this.walletRepository.applyTransaction({
       userId,
       type: 'CREDIT',
-      source: source as never,
+      source,
       amount,
       note,
     });
@@ -57,38 +69,41 @@ export class WalletService {
 
     const fee = (dto.amount * feePercentage) / 100;
 
-    return this.prisma.executeInTransaction(async (tx) => {
-      await tx.wallet.update({
-        where: { id: wallet.id },
-        data: { balance: { decrement: dto.amount } },
-      });
+    // Encrypt PII before it ever reaches the DB (architecture rule #6).
+    const accountTitleEncrypted = dto.accountTitle
+      ? this.encryptionService.encrypt(dto.accountTitle)
+      : undefined;
+    const accountNumberEncrypted = dto.accountNumber
+      ? this.encryptionService.encrypt(dto.accountNumber)
+      : undefined;
 
-      await tx.walletTransaction.create({
-        data: {
-          walletId: wallet.id,
-          type: 'DEBIT',
-          source: 'WITHDRAWAL',
-          amount: dto.amount,
-          note: 'Withdrawal request submitted',
-        },
-      });
-
-      return tx.withdrawalRequest.create({
-        data: {
-          userId,
-          walletId: wallet.id,
-          amount: dto.amount,
-          fee,
-          accountTitle: dto.accountTitle,
-          accountNumber: dto.accountNumber,
-          bankName: dto.bankName,
-        },
-      });
+    const withdrawal = await this.walletRepository.debitForWithdrawal({
+      userId,
+      amount: dto.amount,
+      fee,
+      accountTitleEncrypted,
+      accountNumberEncrypted,
+      bankName: dto.bankName,
     });
+
+    await this.auditLogService.log({
+      actorId: userId,
+      action: 'CREATE',
+      entity: 'WithdrawalRequest',
+      entityId: withdrawal.id,
+      after: { amount: dto.amount, fee, bankName: dto.bankName },
+    });
+
+    return withdrawal;
   }
 
+  /**
+   * List view — bank details stay masked here. Full decryption only
+   * happens in `getWithdrawalDetail`, the single admin approval screen
+   * (architecture rule #6).
+   */
   async listWithdrawals(filters: { status?: string; userId?: string }) {
-    return this.prisma.withdrawalRequest.findMany({
+    const withdrawals = await this.prisma.withdrawalRequest.findMany({
       where: {
         ...(filters.status ? { status: filters.status as never } : {}),
         ...(filters.userId ? { userId: filters.userId } : {}),
@@ -96,9 +111,50 @@ export class WalletService {
       orderBy: { createdAt: 'desc' },
       include: { user: { select: { id: true, email: true, username: true } } },
     });
+
+    return withdrawals.map((w) => ({
+      ...w,
+      accountTitle: w.accountTitle ? '••••••••' : null,
+      accountNumber: w.accountNumber ? this.safeMask(w.accountNumber) : null,
+    }));
   }
 
-  async processWithdrawal(id: string, dto: ProcessWithdrawalDto) {
+  /**
+   * Single admin approval screen — the ONLY place that decrypts and
+   * returns real bank details. Every view is audit-logged.
+   */
+  async getWithdrawalDetail(id: string, actorId?: string) {
+    const withdrawal = await this.prisma.withdrawalRequest.findUnique({
+      where: { id },
+      include: { user: { select: { id: true, email: true, username: true } } },
+    });
+    if (!withdrawal)
+      throw new NotFoundException('Withdrawal request not found');
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'UPDATE',
+      entity: 'WithdrawalRequest',
+      entityId: id,
+      after: { viewedDecryptedBankDetails: true },
+    });
+
+    return {
+      ...withdrawal,
+      accountTitle: withdrawal.accountTitle
+        ? this.encryptionService.decrypt(withdrawal.accountTitle)
+        : null,
+      accountNumber: withdrawal.accountNumber
+        ? this.encryptionService.decrypt(withdrawal.accountNumber)
+        : null,
+    };
+  }
+
+  async processWithdrawal(
+    id: string,
+    dto: ProcessWithdrawalDto,
+    actorId?: string,
+  ) {
     const withdrawal = await this.prisma.withdrawalRequest.findUnique({
       where: { id },
     });
@@ -120,7 +176,7 @@ export class WalletService {
       });
     }
 
-    return this.prisma.withdrawalRequest.update({
+    const updated = await this.prisma.withdrawalRequest.update({
       where: { id },
       data: {
         status: dto.status,
@@ -128,6 +184,37 @@ export class WalletService {
         processedAt: new Date(),
       },
     });
+
+    await this.auditLogService.log({
+      actorId,
+      action: 'UPDATE',
+      entity: 'WithdrawalRequest',
+      entityId: id,
+      before: { status: 'PENDING' },
+      after: { status: dto.status, rejectedReason: dto.rejectedReason },
+    });
+
+    // Fire-and-forget: notification failure must never fail the process.
+    this.notificationsService
+      .createAndPush({
+        receiverId: withdrawal.userId,
+        title:
+          dto.status === 'APPROVED'
+            ? 'Withdrawal approved'
+            : dto.status === 'PAID'
+              ? 'Withdrawal paid'
+              : 'Withdrawal rejected',
+        message:
+          dto.status === 'REJECTED'
+            ? `Your withdrawal request was rejected: ${dto.rejectedReason ?? 'No reason given'}. The amount has been refunded to your wallet.`
+            : `Your withdrawal request of Rs. ${Number(withdrawal.amount).toFixed(2)} is now ${dto.status.toLowerCase()}.`,
+        type: 'WALLET_DEBIT',
+        redirectUrl: `/wallet`,
+        metadata: { withdrawalId: id, status: dto.status },
+      })
+      .catch(() => undefined);
+
+    return updated;
   }
 
   async getWalletForAdmin(userId: string) {
@@ -138,5 +225,14 @@ export class WalletService {
       20,
     );
     return { ...wallet, transactions: transactions.data };
+  }
+
+  private safeMask(encryptedValue: string): string {
+    try {
+      const decrypted = this.encryptionService.decrypt(encryptedValue);
+      return this.encryptionService.mask(decrypted);
+    } catch {
+      return '••••••••';
+    }
   }
 }

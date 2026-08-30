@@ -14,13 +14,14 @@ import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../core/rbac/decorators/roles.decorator';
 import { CurrentUser } from '../../core/auth/decorators/current-user.decorator';
+import { RequireFeature } from '../../core/feature-flags/feature-flag.guard';
 import { OrderService } from './order.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { UpdatePaymentStatusDto } from './dto/update-payment-status.dto';
 import { QueryOrderDto } from './dto/query-order.dto';
-import { OrderPrintService } from './services/order-print.service';
-import { OrderExportService } from './services/order-export.service';
+import { OrderPrintService } from './order-print.service';
+import { OrderExportService } from './order-export.service';
 
 @ApiTags('Orders')
 @Controller({ path: 'orders', version: '1' })
@@ -48,9 +49,21 @@ export class OrderController {
   }
 
   @ApiBearerAuth('access-token')
+  @Get('me')
+  @ApiOperation({ summary: "List the current user's own orders" })
+  findMyOrders(
+    @CurrentUser('sub') userId: string,
+    @Query() query: QueryOrderDto,
+  ) {
+    return this.orderService.findAll({ ...query, userId });
+  }
+
+  @ApiBearerAuth('access-token')
   @Roles('SUPER_ADMIN', 'ADMIN', 'INSIDER')
   @Get(':id')
-  @ApiOperation({ summary: 'Get a single order with items and timeline' })
+  @ApiOperation({
+    summary: 'Get a single order with items, timeline, returns, refunds',
+  })
   findOne(@Param('id') id: string) {
     return this.orderService.findById(id);
   }
@@ -59,7 +72,12 @@ export class OrderController {
   // requester happens to be logged in, the order gets linked to their account.
   @Public()
   @Post()
-  @ApiOperation({ summary: 'Place a new order (guest or logged-in member)' })
+  @ApiOperation({
+    summary: 'Place a new order (guest or logged-in member)',
+    description:
+      'Pass idempotencyKey to make retried checkout submissions safe — a ' +
+      'repeated request with the same key returns the original order.',
+  })
   create(@Body() dto: CreateOrderDto, @Req() req: Request) {
     const userId = (req as unknown as { user?: { sub: string } }).user?.sub;
     return this.orderService.create(dto, userId);
@@ -88,16 +106,6 @@ export class OrderController {
     return this.orderService.updatePaymentStatus(id, dto);
   }
 
-  @ApiBearerAuth('access-token')
-  @Get('me')
-  @ApiOperation({ summary: "List the current user's own orders" })
-  findMyOrders(
-    @CurrentUser('sub') userId: string,
-    @Query() query: QueryOrderDto,
-  ) {
-    return this.orderService.findAll({ ...query, userId });
-  }
-
   @Get(':id/sticker')
   @ApiOperation({
     summary: 'Download a printable 4x6 shipping sticker (PDF) for one order',
@@ -112,6 +120,7 @@ export class OrderController {
     res.send(buffer);
   }
 
+  @RequireFeature('bulk-sticker-printing', 'admin')
   @Post('stickers/bulk')
   @ApiOperation({
     summary: 'Download printable stickers for multiple orders in one PDF',
@@ -131,6 +140,7 @@ export class OrderController {
     res.send(buffer);
   }
 
+  @RequireFeature('order-export', 'admin')
   @Get('export/excel')
   @ApiOperation({
     summary: 'Export the current filtered order list as an Excel file',
@@ -153,6 +163,7 @@ export class OrderController {
     res.send(buffer);
   }
 
+  @RequireFeature('order-export', 'admin')
   @Get('export/csv')
   @ApiOperation({
     summary: 'Export the current filtered order list as a CSV file',
