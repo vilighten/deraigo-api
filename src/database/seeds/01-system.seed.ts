@@ -3,33 +3,6 @@ import { PrismaClient, ChannelType } from '../../generated/prisma/client';
 
 const logger = new Logger('seedSystem');
 
-/**
- * Two things the app cannot run without:
- *   - Setting expects exactly one row (see schema doc comment on Setting —
- *     "service layer must always upsert the one known row"). TaxService's
- *     fallback resolution step reads it directly.
- *   - The three baseline Channels (store/insider/admin) that Order.channelKey
- *     defaults to and the future `channels` module manages. B2B/marketplace
- *     channels are added later as ordinary seed rows, not here (architecture
- *     doc §8 rule 5).
- * Both operations are idempotent — safe alongside seedRbac/seedSuperAdmin
- * on every boot.
- *
- * NOTE on the Setting payload below: `prisma.setting.create({ data: {} })`
- * previously created the row using nothing but the schema's bare column
- * defaults — storeName ended up "Deraigo" (matches the @default), but
- * supportEmail/phone/whatsapp, social links, logo/favicon, SEO meta, and
- * enabledPaymentMethods (bare default is just `["COD"]`) were all left
- * null/empty even though Deraigo is known to run Stripe + JazzCash +
- * Easypaisa alongside COD. That's a real gap: those fields are what admin
- * dashboards and the storefront footer read on day one. This version fills
- * every column with a real starting value instead of relying on defaults.
- * SUPPORT_EMAIL / SUPPORT_PHONE / SUPPORT_WHATSAPP / WEBSITE_URL are read
- * from env with sane fallbacks — replace the fallbacks (or set the env
- * vars) with your real support contact before going to production; the
- * social links and logo/favicon URLs are left null on purpose (no
- * placeholder — set real ones from the Admin Panel once assets exist).
- */
 export async function seedSystem(prisma: PrismaClient): Promise<void> {
   const settingCount = await prisma.setting.count();
   if (settingCount === 0) {
@@ -52,8 +25,7 @@ export async function seedSystem(prisma: PrismaClient): Promise<void> {
 
         // Commerce
         currency: 'PKR',
-        taxPercentage: 5, // national fallback — see TaxRate for province-level rates seeded in 09
-        shippingCharges: 200,
+        taxPercentage: 5,
         freeShippingThreshold: 5000,
         codCharges: 100,
         enabledPaymentMethods: ['COD', 'STRIPE', 'JAZZCASH', 'EASYPAISA'],
@@ -90,7 +62,7 @@ export async function seedSystem(prisma: PrismaClient): Promise<void> {
     logger.log('Created Setting row with real Deraigo store configuration.');
   }
 
-  const channels = [
+  for (const channel of [
     { key: 'store', name: 'Public Storefront', type: ChannelType.STORE },
     {
       key: 'insider',
@@ -98,9 +70,7 @@ export async function seedSystem(prisma: PrismaClient): Promise<void> {
       type: ChannelType.INSIDER,
     },
     { key: 'admin', name: 'Admin Portal', type: ChannelType.ADMIN },
-  ];
-
-  for (const channel of channels) {
+  ]) {
     await prisma.channel.upsert({
       where: { key: channel.key },
       update: {},

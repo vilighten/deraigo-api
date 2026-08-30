@@ -25,22 +25,22 @@ export const ROLE_DESCRIPTIONS: Record<RoleName, string> = {
 };
 
 export const PERMISSION_MODULES = [
-  'users', // Module 1 — Identity & Access (staff + customer accounts)
-  'roles', // Module 1 — Roles/Permissions themselves
-  'catalog', // Module 5 — Products, Categories, Brands, Variants
-  'inventory', // Module 5 — Warehouses, Stock Transfers, Suppliers, Purchase Orders
-  'orders', // Module 7 — Orders, Returns, Refunds
-  'shipping', // Module 15 — Carriers, Methods, Zones, Rates
-  'marketing', // Module 8 — Coupons, Banners, Newsletter, Flash Sales, Affiliates, Campaigns
-  'membership', // Module 9 — Plans, Subscriptions, Points
-  'finance', // Module 10 — Wallet, Store Credit, Gift Cards, Withdrawals, Payments, Invoices, Tax
-  'notifications', // Module 11 — Templates, Preferences, Push
-  'media', // Module 12 — Media, File Uploads
-  'content', // Module 13 — Blog, Pages, FAQs, Redirects
-  'support', // Module 14 — Tickets, Knowledge Base
-  'settings', // Module 16 — Feature Flags, Integrations, Store Settings, Channels, Webhooks
-  'audit', // Module 3 — Audit Logs, Activity Logs
-  'reports', // Cross-module — read-only reporting (only 'read' is meaningful)
+  'users',
+  'roles',
+  'catalog',
+  'inventory',
+  'orders',
+  'shipping',
+  'marketing',
+  'membership',
+  'finance',
+  'notifications',
+  'media',
+  'content',
+  'support',
+  'settings',
+  'audit',
+  'reports',
 ] as const;
 
 export const PERMISSION_ACTIONS = [
@@ -60,11 +60,7 @@ export function buildPermissionCatalog(): Array<{
 
   for (const module of PERMISSION_MODULES) {
     for (const action of PERMISSION_ACTIONS) {
-      // 'reports' is read-only by nature — skip create/update/delete so we
-      // don't seed permission rows that no guard will ever check for.
-
       if (module === 'reports' && action !== 'read') continue;
-
       catalog.push({
         name: `${module}.${action}`,
         module,
@@ -80,7 +76,6 @@ export const ROLE_PERMISSION_MAP: Record<
   Exclude<RoleName, 'SUPER_ADMIN'>,
   string[]
 > = {
-  // Broad operational access — the "day-to-day store manager" role.
   ADMIN: [
     'users.create',
     'users.read',
@@ -124,9 +119,6 @@ export const ROLE_PERMISSION_MAP: Record<
     'audit.read',
     'reports.read',
   ],
-
-  // Products, variants, warehouses, stock transfers, purchase orders,
-  // suppliers — no access to orders, finance, marketing, or user management.
   INVENTORY_MANAGER: [
     'catalog.create',
     'catalog.read',
@@ -138,10 +130,6 @@ export const ROLE_PERMISSION_MAP: Record<
     'shipping.read',
     'reports.read',
   ],
-
-  // Front-line customer support — can look up orders and update their
-  // status/notes, and work support tickets, but can't touch catalog,
-  // finance, or marketing configuration.
   SUPPORT_AGENT: [
     'users.read',
     'orders.read',
@@ -152,9 +140,6 @@ export const ROLE_PERMISSION_MAP: Record<
     'notifications.read',
     'reports.read',
   ],
-
-  // Coupons, banners, flash sales, campaigns, affiliates, and the CMS —
-  // no access to finance, inventory counts, or user accounts.
   MARKETING_MANAGER: [
     'marketing.create',
     'marketing.read',
@@ -168,9 +153,6 @@ export const ROLE_PERMISSION_MAP: Record<
     'media.read',
     'reports.read',
   ],
-
-  // Reviews orders/refunds and wallet/gift-card/invoice activity; can't
-  // edit catalog, marketing, or user roles.
   FINANCE_MANAGER: [
     'orders.read',
     'finance.create',
@@ -180,9 +162,6 @@ export const ROLE_PERMISSION_MAP: Record<
     'audit.read',
     'reports.read',
   ],
-
-  // Blog, static pages, FAQs, and media — the narrowest role, no access to
-  // commerce data at all.
   CONTENT_EDITOR: [
     'content.create',
     'content.read',
