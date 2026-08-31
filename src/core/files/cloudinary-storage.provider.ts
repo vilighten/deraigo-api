@@ -6,6 +6,7 @@ import {
   UploadApiResponse,
 } from 'cloudinary';
 import { Readable } from 'stream';
+import { randomUUID } from 'crypto';
 import { StorageProvider, UploadResult } from './storage-provider.interface';
 
 /**
@@ -55,6 +56,25 @@ export class CloudinaryStorageProvider
     this.logger.log('Cloudinary configured successfully.');
   }
 
+  /**
+   * Builds a Cloudinary-safe, GUARANTEED-UNIQUE public_id from the original
+   * filename. Two uploads of the exact same file (same name, same or
+   * different product) must never collide — Media.publicId is @unique in
+   * the DB, so a collision here previously caused a P2002 crash on the
+   * second upload. Strips the extension (Cloudinary adds its own based on
+   * format) and any characters that aren't safe in a public_id.
+   */
+  private buildUniquePublicId(fileName: string): string {
+    const withoutExtension = fileName.replace(/\.[^/.]+$/, '');
+    const safeBaseName = withoutExtension
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/g, '-')
+      .replace(/(^-|-$)/g, '')
+      .slice(0, 60); // keep it reasonable — Cloudinary allows longer, but no need
+    const uniqueSuffix = randomUUID().slice(0, 8);
+    return `${safeBaseName || 'file'}-${uniqueSuffix}`;
+  }
+
   async upload(
     fileBuffer: Buffer,
     folder: string,
@@ -62,11 +82,13 @@ export class CloudinaryStorageProvider
   ): Promise<UploadResult> {
     this.assertConfigured();
 
+    const publicId = this.buildUniquePublicId(fileName);
+
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
           folder,
-          public_id: fileName,
+          public_id: publicId,
           resource_type: 'auto',
         },
         (

@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
 
 import { PrismaModule } from '../../../database/prisma/prisma.module';
-import { MailModule } from '../../notifications/mail/mail.module';
+import { NotificationsModule } from '../../notifications/notifications.module';
 import { FilesModule } from '../../files/files.module';
 
 import { HealthController } from './health.controller';
@@ -15,7 +15,7 @@ import { CloudinaryHealthIndicator } from './indicators/cloudinary.health';
   imports: [
     TerminusModule,
     PrismaModule,
-    MailModule,
+    NotificationsModule,
     FilesModule,
     // RedisModule import zaroori nahi — @Global() hai, RedisService
     // app-wide already available hai.

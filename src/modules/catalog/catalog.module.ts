@@ -1,86 +1,33 @@
 import { Module } from '@nestjs/common';
+import { CategoryModule } from './categories/category.module';
+import { BrandsModule } from './brands/brands.module';
+import { AttributesModule } from './attributes/attributes.module';
+import { CollectionsModule } from './collections/collections.module';
+import { TagsModule } from './tags/tags.module';
+import { ProductsModule } from './products/products.module';
+import { ReviewsModule } from './reviews/reviews.module';
 
-// Category
-import { CategoryController } from './category.controller';
-import { CategoryService } from './category.service';
-import { CategoryRepository } from './repositories/category.repository';
-
-// Product
-import { ProductController } from './product.controller';
-import { ProductService } from './product.service';
-import { ProductRepository } from './repositories/product.repository';
-
-// Brands
-import { BrandsController } from './brands.controller';
-import { BrandsService } from './brands.service';
-import { BrandRepository } from './repositories/brand.repository';
-
-// Attributes (Sizes + Colors)
-import { AttributesController } from './attributes.controller';
-import { SizesService, ColorsService } from './attributes.service';
-import {
-  SizeRepository,
-  ColorRepository,
-} from './repositories/attribute.repository';
-
-// Collections
-import { CollectionsController } from './collections.controller';
-import { CollectionsService } from './collections.service';
-import { CollectionRepository } from './repositories/collection.repository';
-
-// Tags
-import { TagsController } from './tags.controller';
-import { TagsService } from './tags.service';
-import { TagRepository } from './repositories/tag.repository';
-
-// Product Images
-import { ProductImagesController } from './product-images.controller';
-import { ProductImagesService } from './product-images.service';
-import { ProductImageRepository } from './repositories/product-image.repository';
-
-// Reviews
-import { ReviewsService } from './reviews.service';
-import { ReviewsController } from './reviews.controller';
-
+/**
+ * Aggregator — AppModule / Orders only import CatalogModule.
+ */
 @Module({
-  controllers: [
-    CategoryController,
-    ProductController,
-    AttributesController,
-    BrandsController,
-    CollectionsController,
-    TagsController,
-    ProductImagesController,
-    ReviewsController,
-  ],
-  providers: [
-    CategoryService,
-    CategoryRepository,
-    ProductService,
-    ProductRepository,
-    SizesService,
-    ColorsService,
-    SizeRepository,
-    ColorRepository,
-    BrandsService,
-    BrandRepository,
-    CollectionsService,
-    CollectionRepository,
-    TagsService,
-    TagRepository,
-    ProductImagesService,
-    ProductImageRepository,
-    ReviewsService,
+  imports: [
+    CategoryModule,
+    BrandsModule,
+    AttributesModule,
+    CollectionsModule,
+    TagsModule,
+    ProductsModule,
+    ReviewsModule,
   ],
   exports: [
-    CategoryService,
-    CategoryRepository,
-    ProductService,
-    ProductRepository,
-    BrandsService,
-    CollectionsService,
-    TagsService,
-    ReviewsService,
+    CategoryModule,
+    BrandsModule,
+    AttributesModule,
+    CollectionsModule,
+    TagsModule,
+    ProductsModule,
+    ReviewsModule,
   ],
 })
 export class CatalogModule {}

@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { OtpService } from './services/otp.service';
@@ -26,6 +27,7 @@ import { AuthRepository } from './repositories/auth.repository';
         },
       }),
     }),
+    NotificationsModule,
   ],
   controllers: [AuthController],
   providers: [

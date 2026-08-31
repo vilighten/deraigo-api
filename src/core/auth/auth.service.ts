@@ -17,7 +17,7 @@ import {
 } from '../../generated/prisma/client';
 
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { MailService } from '../notifications/mail/mail.service';
+import { MailService } from '../notifications/mail.service';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 
 import {

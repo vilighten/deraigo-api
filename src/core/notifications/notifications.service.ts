@@ -1,10 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { NotificationsRepository } from './notifications.repository';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
+import { NotificationsRepository } from './repository/notifications.repository';
 import { NotificationsGateway } from './notifications.gateway';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { MailService } from './mail/mail.service';
+import { MailService } from './mail.service';
 import { PaginationParams } from '../../common/interfaces/pagination.interface';
 import { Prisma } from '../../generated/prisma/client';
+import { QUEUE_NAMES } from '../jobs/jobs.constants';
 
 @Injectable()
 export class NotificationsService {
@@ -13,6 +16,8 @@ export class NotificationsService {
     private readonly notificationsGateway: NotificationsGateway,
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
+    @InjectQueue(QUEUE_NAMES.NOTIFICATIONS)
+    private readonly notificationsQueue: Queue, // ← changed
   ) {}
 
   async findForUser(userId: string, pagination: PaginationParams) {
@@ -35,11 +40,6 @@ export class NotificationsService {
     return { message: 'All notifications marked as read' };
   }
 
-  /**
-   * Creates a notification row AND pushes it live over WebSocket - use this
-   * instead of writing directly to the Notification table from other
-   * services, so nothing ever forgets the real-time push.
-   */
   async createAndPush(params: {
     receiverId: string;
     title: string;
@@ -79,7 +79,7 @@ export class NotificationsService {
       inAppEnabled?: boolean;
     },
   ) {
-    await this.getPreferences(userId); // ensures row exists
+    await this.getPreferences(userId);
     return this.notificationsRepository.updatePreferences(
       userId,
       dto as Prisma.NotificationPreferenceUpdateInput,
@@ -90,69 +90,30 @@ export class NotificationsService {
     title: string;
     message: string;
     type: string;
-    targetRole?: string; // 'ALL' | 'SUPER_ADMIN' | 'ADMIN' | 'INSIDER' | 'MEMBER'
+    targetRole?: string;
     redirectUrl?: string;
   }) {
-    const where =
-      !params.targetRole || params.targetRole === 'ALL'
-        ? { deletedAt: null, status: 'ACTIVE' as const }
-        : {
-            deletedAt: null,
-            status: 'ACTIVE' as const,
-            userRoles: { some: { role: { name: params.targetRole } } },
-          };
-
-    const users = await this.prisma.user.findMany({
-      where,
-      select: { id: true },
-    });
-
-    await Promise.all(
-      users.map((u) =>
-        this.createAndPush({
-          receiverId: u.id,
-          title: params.title,
-          message: params.message,
-          type: params.type,
-          redirectUrl: params.redirectUrl,
-        }),
-      ),
-    );
-
-    return { message: `Notification sent to ${users.length} user(s)` };
+    await this.notificationsQueue.add('bulk-push', params);
+    return { message: 'Bulk notification queued for delivery' };
   }
 
-  // notifications.service.ts mein
   async sendBulkEmail(params: {
     subject: string;
     html: string;
     targetRole?: string;
   }) {
-    const where =
-      !params.targetRole || params.targetRole === 'ALL'
-        ? { deletedAt: null, status: 'ACTIVE' as const }
-        : {
-            deletedAt: null,
-            status: 'ACTIVE' as const,
-            userRoles: { some: { role: { name: params.targetRole } } },
-          };
+    await this.notificationsQueue.add('bulk-email', params);
+    return { message: 'Bulk email queued for delivery' };
+  }
 
-    const users = await this.prisma.user.findMany({
-      where,
-      select: { email: true },
-    });
+  async findAllAdmin(search: string | undefined, pagination: PaginationParams) {
+    return this.notificationsRepository.findAllAdmin(search, pagination);
+  }
 
-    // Fire-and-forget in batches to avoid overwhelming Resend's rate limits
-    for (const user of users) {
-      this.mailService
-        .send({
-          to: user.email,
-          subject: params.subject,
-          html: params.html,
-        })
-        .catch(() => undefined);
-    }
-
-    return { message: `Email queued for ${users.length} user(s)` };
+  async getDeliveryLogs(
+    filters: { status?: string; channel?: string },
+    pagination: PaginationParams,
+  ) {
+    return this.notificationsRepository.findDeliveryLogs(filters, pagination);
   }
 }

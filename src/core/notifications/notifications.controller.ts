@@ -32,21 +32,16 @@ export class NotificationsController {
   }
 
   @Get('unread-count')
-  @ApiOperation({
-    summary: 'Get unread notification count (for the bell badge)',
-  })
   countUnread(@CurrentUser('sub') userId: string) {
     return this.notificationsService.countUnread(userId);
   }
 
   @Patch(':id/read')
-  @ApiOperation({ summary: 'Mark a notification as read' })
   markRead(@Param('id') id: string) {
     return this.notificationsService.markRead(id);
   }
 
   @Patch('read-all')
-  @ApiOperation({ summary: 'Mark all notifications as read' })
   markAllRead(@CurrentUser('sub') userId: string) {
     return this.notificationsService.markAllRead(userId);
   }
@@ -64,10 +59,36 @@ export class NotificationsController {
     return this.notificationsService.updatePreferences(userId, dto);
   }
 
-  @ApiBearerAuth('access-token')
   @Roles('SUPER_ADMIN', 'ADMIN')
   @Post('send-bulk')
+  @ApiOperation({ summary: 'Broadcast a notification to a role/audience' })
   sendBulk(@Body() dto: SendBulkNotificationDto) {
     return this.notificationsService.sendBulk(dto);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('admin/all')
+  @ApiOperation({
+    summary: 'Every notification across every user (admin view)',
+  })
+  findAllAdmin(
+    @Query('search') search: string | undefined,
+    @Pagination() pagination: PaginationParams,
+  ) {
+    return this.notificationsService.findAllAdmin(search, pagination);
+  }
+
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  @Get('admin/logs')
+  @ApiOperation({ summary: 'Delivery attempt log (email/SMS/push retries)' })
+  getDeliveryLogs(
+    @Query('status') status: string | undefined,
+    @Query('channel') channel: string | undefined,
+    @Pagination() pagination: PaginationParams,
+  ) {
+    return this.notificationsService.getDeliveryLogs(
+      { status, channel },
+      pagination,
+    );
   }
 }

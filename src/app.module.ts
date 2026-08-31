@@ -37,7 +37,6 @@ import { RolesModule } from './core/rbac/roles/roles.module';
 import { FeatureFlagsModule } from './core/feature-flags/feature-flags.module';
 import { FilesModule } from './core/files/files.module';
 import { SearchModule } from './core/search/search.module';
-import { MailModule } from './core/notifications/mail/mail.module';
 import { JobsModule } from './core/jobs/jobs.module';
 import { WebhooksModule } from './core/webhooks/webhooks.module';
 import { ComplianceModule } from './core/compliance/compliance.module';
@@ -60,7 +59,7 @@ import { BagModule } from './modules/bag/bag.module';
 import { WishlistModule } from './modules/wishlist/wishlist.module';
 
 import { CouponModule } from './modules/marketing/coupon.module';
-import { WalletModule } from './modules/finance/wallet.module';
+import { FinanceModule } from './modules/finance/finance.module';
 import { MembershipModule } from './modules/membership/membership.module';
 
 import { MediaModule } from './modules/media/media.module';
@@ -68,6 +67,7 @@ import { ContentModule } from './modules/content/content.module';
 import { PagesModule } from './modules/content/pages.module';
 import { ShippingModule } from './modules/shipping/shipping.module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -101,7 +101,6 @@ import { SettingsModule } from './modules/settings/settings.module';
     RateLimitModule,
     SecurityModule,
     AuditLogModule,
-    MailModule,
     NotificationsModule,
     RbacModule,
     FeatureFlagsModule,
@@ -135,7 +134,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 
     // -------------------- Marketing & Finance --------------------
     CouponModule,
-    WalletModule,
+    FinanceModule,
     MembershipModule,
 
     // -------------------- Content & Platform --------------------
@@ -144,6 +143,7 @@ import { SettingsModule } from './modules/settings/settings.module';
     PagesModule,
     ShippingModule,
     SettingsModule,
+    DashboardModule,
   ],
 
   providers: [

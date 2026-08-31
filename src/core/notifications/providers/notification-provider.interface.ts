@@ -1,3 +1,5 @@
+export type NotificationChannelKind =
+  'email' | 'sms' | 'push' | 'whatsapp' | 'in_app';
 export interface SendResult {
   success: boolean;
   providerMessageId?: string;
@@ -20,3 +22,8 @@ export interface PushProvider {
     data?: Record<string, string>,
   ): Promise<SendResult>;
 }
+
+/** DI tokens — class names se clash avoid */
+export const EMAIL_PROVIDER = Symbol('EMAIL_PROVIDER');
+export const SMS_PROVIDER = Symbol('SMS_PROVIDER');
+export const PUSH_PROVIDER = Symbol('PUSH_PROVIDER');

@@ -4,8 +4,9 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { QUEUE_NAMES } from './jobs.constants';
 import { WebhookDeliveryProcessor } from './processors/webhook-delivery.processor';
 import { AbandonedCartProcessor } from './processors/abandoned-cart.processor';
+import { NotificationsProcessor } from './processors/notifications.processor';
 import { CleanupTasksService } from './cleanup-tasks.service';
-import { NotificationsModule } from '../notifications/notifications.module'; // ← ADD
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { NotificationsModule } from '../notifications/notifications.module'; // 
   providers: [
     WebhookDeliveryProcessor,
     AbandonedCartProcessor,
+    NotificationsProcessor,
     CleanupTasksService,
   ],
   exports: [BullModule],

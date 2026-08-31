@@ -35,8 +35,24 @@ export class FilesService {
     try {
       const result = await this.storage.upload(buffer, folder, fileName);
 
-      const media = await this.prisma.media.create({
-        data: {
+      // upsert instead of create: the storage layer now generates a
+      // guaranteed-unique publicId, so this branch should never actually
+      // hit the update path — but if it ever does (e.g. a retried request
+      // after a network blip re-uploads the exact same asset), this keeps
+      // the whole upload flow crash-safe instead of throwing P2002.
+      const media = await this.prisma.media.upsert({
+        where: { publicId: result.publicId },
+        update: {
+          url: result.url,
+          secureUrl: result.secureUrl,
+          format: result.format,
+          resourceType: result.resourceType,
+          width: result.width,
+          height: result.height,
+          bytes: result.bytes,
+          folder,
+        },
+        create: {
           publicId: result.publicId,
           url: result.url,
           secureUrl: result.secureUrl,

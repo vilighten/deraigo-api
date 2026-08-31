@@ -4,7 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma/prisma.service';
-import { WalletService } from '../finance/wallet.service';
+import { WalletService } from '../finance/wallet/wallet.service';
+import { StoreCreditService } from '../finance/store-credit/store-credit.service';
 import { AuditLogService } from '../../core/audit-logs/audit-log.service';
 import { CreateRefundDto, ProcessRefundDto } from './dto/refund.dto';
 
@@ -13,6 +14,7 @@ export class RefundsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly walletService: WalletService,
+    private readonly storeCreditService: StoreCreditService,
     private readonly auditLogService: AuditLogService,
   ) {}
 
@@ -53,11 +55,6 @@ export class RefundsService {
       throw new BadRequestException('Only paid orders can be refunded');
     }
 
-    // ---- Return-linked refund: the item must have actually come back
-    // (RECEIVED/INSPECTED/RESTOCKED) before money moves. This is what
-    // ties the RMA workflow to the refund ledger instead of the two being
-    // independent and allowing a refund to be issued before the return
-    // was ever inspected.
     if (dto.returnRequestId) {
       const returnRequest = await this.prisma.returnRequest.findUnique({
         where: { id: dto.returnRequestId },
@@ -158,6 +155,29 @@ export class RefundsService {
       return updated;
     }
 
+    // ---- Move the money BEFORE flipping status, so a failure here (e.g.
+    // insufficient-balance guard inside Wallet/StoreCredit) leaves the
+    // refund PENDING for retry instead of marking it PROCESSED with no
+    // money actually moved.
+    if (refund.refundMethod === 'WALLET_CREDIT' && refund.order.userId) {
+      await this.walletService.credit(
+        refund.order.userId,
+        Number(refund.amount),
+        'ORDER_REFUND',
+        `Refund for order ${refund.order.orderNumber}`,
+      );
+    }
+
+    if (refund.refundMethod === 'STORE_CREDIT' && refund.order.userId) {
+      await this.storeCreditService.issue(
+        refund.order.userId,
+        Number(refund.amount),
+        'RETURN_REFUND',
+        `Refund for order ${refund.order.orderNumber}`,
+        refund.orderId,
+      );
+    }
+
     return this.prisma.executeInTransaction(async (tx) => {
       const updated = await tx.orderRefund.update({
         where: { id },
@@ -168,58 +188,7 @@ export class RefundsService {
         },
       });
 
-      // ---- Move the money according to refundMethod. ORIGINAL_PAYMENT and
-      // BANK_TRANSFER are handled outside this system (gateway/manual bank
-      // transfer) — this just records that the refund was issued. GIFT_CARD
-      // reissue is a manual admin action via the Gift Cards module.
-      if (refund.refundMethod === 'WALLET_CREDIT' && refund.order.userId) {
-        await this.walletService.credit(
-          refund.order.userId,
-          Number(refund.amount),
-          'ORDER_REFUND',
-          `Refund for order ${refund.order.orderNumber}`,
-        );
-      }
-
-      if (refund.refundMethod === 'STORE_CREDIT' && refund.order.userId) {
-        const storeCredit = await tx.storeCredit.findFirst({
-          where: { userId: refund.order.userId },
-        });
-
-        if (storeCredit) {
-          await tx.storeCredit.update({
-            where: { id: storeCredit.id },
-            data: { balance: { increment: refund.amount } },
-          });
-          await tx.storeCreditTransaction.create({
-            data: {
-              storeCreditId: storeCredit.id,
-              type: 'ISSUED',
-              source: 'RETURN_REFUND',
-              amount: refund.amount,
-              orderId: refund.orderId,
-              note: `Refund for order ${refund.order.orderNumber}`,
-            },
-          });
-        } else {
-          const created = await tx.storeCredit.create({
-            data: { userId: refund.order.userId, balance: refund.amount },
-          });
-          await tx.storeCreditTransaction.create({
-            data: {
-              storeCreditId: created.id,
-              type: 'ISSUED',
-              source: 'RETURN_REFUND',
-              amount: refund.amount,
-              orderId: refund.orderId,
-              note: `Refund for order ${refund.order.orderNumber}`,
-            },
-          });
-        }
-      }
-
-      // ---- Close the loop on the RMA workflow: a refund that was tied to
-      // a return marks that return REFUNDED, its terminal state.
+      // ---- Close the loop on the RMA workflow.
       if (refund.returnRequestId) {
         await tx.returnRequest.update({
           where: { id: refund.returnRequestId },

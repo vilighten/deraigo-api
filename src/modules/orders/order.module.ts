@@ -10,10 +10,11 @@ import { ReturnsService } from './returns.service';
 import { ReturnsRepository } from './repositories/returns.repository';
 import { RefundsController } from './refunds.controller';
 import { RefundsService } from './refunds.service';
-import { WalletModule } from '../../modules/finance/wallet.module';
+import { WalletModule } from '../finance/wallet/wallet.module';
+import { StoreCreditModule } from '../finance/store-credit/store-credit.module';
 
 @Module({
-  imports: [NotificationsModule, WalletModule],
+  imports: [NotificationsModule, WalletModule, StoreCreditModule],
   controllers: [OrderController, ReturnsController, RefundsController],
   providers: [
     OrderService,

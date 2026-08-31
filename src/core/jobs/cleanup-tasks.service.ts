@@ -45,10 +45,17 @@ export class CleanupTasksService {
    */
   @Cron(CronExpression.EVERY_5_MINUTES)
   async releaseStaleStockReservations(): Promise<void> {
-    // TODO: once the orders module defines its reservation TTL and
-    // reference (e.g. a `reservedUntil` column or a Redis key per
-    // reservation), sweep and release anything past that TTL here.
-    // Left as an explicit placeholder rather than guessing the mechanism
-    // before the orders module design is finalized.
+    try {
+      // TODO: once the orders module defines its reservation TTL and
+      // reference (e.g. a `reservedUntil` column or a Redis key per
+      // reservation), sweep and release anything past that TTL here.
+      // Left as an explicit placeholder rather than guessing the mechanism
+      // before the orders module design is finalized.
+    } catch (err) {
+      this.logger.warn(
+        { err },
+        'releaseStaleStockReservations skipped — database unreachable or query failed',
+      );
+    }
   }
 }
