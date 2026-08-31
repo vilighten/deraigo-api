@@ -4,7 +4,7 @@ import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
 import {
   PaymentStatus,
   ShippingStatus,
-} from '../../../generated/prisma/client';
+} from '../../../../generated/prisma/client';
 
 export class QueryOrderDto {
   @ApiPropertyOptional({

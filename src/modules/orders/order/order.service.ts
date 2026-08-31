@@ -7,10 +7,10 @@ import {
   OrderRepository,
   ResolvedOrderItem,
 } from './repositories/order.repository';
-import { PrismaService } from '../../database/prisma/prisma.service';
-import { MailService } from '../../core/notifications/mail.service';
-import { NotificationsService } from '../../core/notifications/notifications.service';
-import { TaxService } from '../../core/tax/tax.service';
+import { PrismaService } from '../../../database/prisma/prisma.service';
+import { MailService } from '../../../core/notifications/mail.service';
+import { NotificationsService } from '../../../core/notifications/notifications.service';
+import { TaxService } from '../../../core/tax/tax.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { UpdatePaymentStatusDto } from './dto/update-payment-status.dto';

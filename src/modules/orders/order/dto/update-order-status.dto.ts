@@ -3,7 +3,7 @@ import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 import {
   OrderTimelineStatus,
   ShippingStatus,
-} from '../../../generated/prisma/client';
+} from '../../../../generated/prisma/client';
 
 export class UpdateOrderStatusDto {
   @ApiProperty({ enum: ShippingStatus })

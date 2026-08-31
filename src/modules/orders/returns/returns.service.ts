@@ -5,8 +5,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from '../../database/prisma/prisma.service';
-import { AuditLogService } from '../../core/audit-logs/audit-log.service';
+import { PrismaService } from '../../../database/prisma/prisma.service';
+import { AuditLogService } from '../../../core/audit-logs/audit-log.service';
 import { ReturnsRepository } from './repositories/returns.repository';
 import { CreateReturnRequestDto } from './dto/create-return-request.dto';
 import { ReviewReturnRequestDto } from './dto/review-return-request.dto';

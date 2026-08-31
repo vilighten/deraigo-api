@@ -1,14 +1,14 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { PrismaService } from '../../../database/prisma/prisma.service';
-import { BaseRepository } from '../../../database/repository/base.repository';
+import { PrismaService } from '../../../../database/prisma/prisma.service';
+import { BaseRepository } from '../../../../database/repository/base.repository';
 import {
   Order,
   OrderTimelineStatus,
   PaymentStatus,
   Prisma,
   ShippingStatus,
-} from '../../../generated/prisma/client';
-import { PaginationParams } from '../../../common/interfaces/pagination.interface';
+} from '../../../../generated/prisma/client';
+import { PaginationParams } from '../../../../common/interfaces/pagination.interface';
 
 export interface ResolvedOrderItem {
   productId: string;

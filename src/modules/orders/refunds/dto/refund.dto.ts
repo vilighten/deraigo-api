@@ -9,7 +9,7 @@ import {
   Min,
   MaxLength,
 } from 'class-validator';
-import { RefundMethod } from '../../../generated/prisma/client';
+import { RefundMethod } from '../../../../generated/prisma/client';
 
 export class CreateRefundDto {
   @ApiProperty()

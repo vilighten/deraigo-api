@@ -13,7 +13,10 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { CheckoutType, PaymentMethod } from '../../../generated/prisma/client';
+import {
+  CheckoutType,
+  PaymentMethod,
+} from '../../../../generated/prisma/client';
 
 /**
  * `size`/`color` are accepted for guest/legacy checkout flows that don't

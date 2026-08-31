@@ -54,7 +54,7 @@ import { LoginHistoryModule } from './modules/login-history/login-history.module
 import { CustomersModule } from './modules/customers/customers.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
-import { OrderModule } from './modules/orders/order.module';
+import { OrdersModule } from './modules/orders/orders.module';
 import { BagModule } from './modules/bag/bag.module';
 import { WishlistModule } from './modules/wishlist/wishlist.module';
 
@@ -128,7 +128,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
     CustomersModule,
     CatalogModule,
     InventoryModule,
-    OrderModule,
+    OrdersModule,
     BagModule,
     WishlistModule,
 

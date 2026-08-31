@@ -3,10 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from '../../database/prisma/prisma.service';
-import { WalletService } from '../finance/wallet/wallet.service';
-import { StoreCreditService } from '../finance/store-credit/store-credit.service';
-import { AuditLogService } from '../../core/audit-logs/audit-log.service';
+import { PrismaService } from '../../../database/prisma/prisma.service';
+import { WalletService } from '../../finance/wallet/wallet.service';
+import { StoreCreditService } from '../../finance/store-credit/store-credit.service';
+import { AuditLogService } from '../../../core/audit-logs/audit-log.service';
 import { CreateRefundDto, ProcessRefundDto } from './dto/refund.dto';
 
 @Injectable()
